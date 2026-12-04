@@ -2,6 +2,17 @@
   "_doc": "Nouveautés affichées sur la page. Textes écrits à la main (la plus récente en tête) ; « ajouts » est calculé par outils/nouveautes.py.",
   "versions": [
     {
+      "version": "1.11.0",
+      "date": "2026-12-04",
+      "fr": "Six notions converties en plus : niveaux de symboles, « Aucun symbole », opacité d'un symbole, rotation selon un champ, cadres d'étiquettes, retrait des marqueurs aux extrémités.",
+      "en": "Six more things converted: symbol levels, “No symbols”, symbol opacity, rotation by field, label frames, marker inset at line ends.",
+      "ajouts": {
+        "modele": 85,
+        "catalogues": 115,
+        "regles": 20
+      }
+    },
+    {
       "version": "1.10.4",
       "date": "2026-12-04",
       "fr": "Questions fréquentes sur la page (.qml, .lyr d'ArcMap, confidentialité), et le .qml enfin cité dans le titre.",

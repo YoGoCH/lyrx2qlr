@@ -129,7 +129,8 @@ function afficher(resultats, donnees) {
       tete.append(b);
     }
     const original = (derniersFichiers || []).find(f => f.name === r.entree);
-    if (original && window.Contribuer) {
+    const aCorriger = !r.reussi || r.pertes;
+    if (original && window.Contribuer && !aCorriger) {
       const c = document.createElement("button");
       c.type = "button";
       c.className = "secondaire contribuer-resultat";
@@ -139,6 +140,20 @@ function afficher(resultats, donnees) {
       tete.append(c);
     }
     li.append(tete);
+    if (original && window.Contribuer && aCorriger) {
+      // Échec ou pertes : on invite à envoyer le fichier, c'est ce qui fait progresser l'outil.
+      const invitation = document.createElement("p");
+      invitation.className = "invitation-envoi";
+      const texte = document.createElement("span");
+      texte.textContent = I.t(r.reussi ? "invitation-pertes" : "invitation-echec");
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "contribuer-resultat";
+      c.textContent = I.t("invitation-bouton");
+      c.addEventListener("click", () => window.Contribuer.ouvrir({ fichier: original, type: "a_corriger" }));
+      invitation.append(texte, c);
+      li.append(invitation);
+    }
     if (r.entrees.length) {
       const details = document.createElement("details");
       const s = document.createElement("summary");

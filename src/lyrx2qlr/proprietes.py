@@ -274,6 +274,8 @@ def lire_lyrx(conv: Convertisseur, proprietes: list[dict], objet: dict, ou: str,
             utilisees.add(p["lyrx_moteur"])
         if p.get("lyrx_substitutions"):
             utilisees.add(p["lyrx_substitutions"])
+        if p.get("lyrx_meme_que"):
+            utilisees.add(p["lyrx_meme_que"])
         if p["nom"] in props and props[p["nom"]] is not None:
             continue
         if not conditions_remplies(p.get("lyrx_si"), lambda k: chemins.lire(objet, k)):
@@ -290,6 +292,11 @@ def lire_lyrx(conv: Convertisseur, proprietes: list[dict], objet: dict, ou: str,
             brut = p.get("defaut_lyrx", False)
         if p.get("lyrx_proportionnel") and isinstance(brut, (int, float)):
             brut = brut * _echelle_proportionnelle(objet)
+        if p.get("lyrx_meme_que"):
+            autre = chemins.lire(objet, p["lyrx_meme_que"])
+            if autre != brut and not (isinstance(autre, (int, float)) and isinstance(brut, (int, float)) and abs(autre - brut) < 1e-9):
+                conv.rapport.avertir(ou, f"« {chemin} » ({brut}) et « {p['lyrx_meme_que']} » ({autre}) diffèrent : "
+                                         f"QGIS n'a qu'une valeur, celle de « {chemin} » est reprise.")
         valeur = _sans_zero(p, _lyrx_vers_pivot(conv, p, brut, objet, ou))
         if valeur is None:
             valeur = p.get("defaut")
@@ -439,9 +446,11 @@ def ecrire_lyrx(conv: Convertisseur, proprietes: list[dict], props: dict, objet:
         elif t == "longueurs":
             brut = [int(x) if float(x) == int(x) else _arrondi(x, 6) for x in valeur]
         elif t == "liste":
-            brut, _ = conv.liste_depuis_pivot(p["liste"], "lyrx", valeur, ou)
+            brut, extra = conv.liste_depuis_pivot(p["liste"], "lyrx", valeur, ou)
             if brut is None:
                 continue
+            for k, v in extra.items():
+                chemins.ecrire(objet, k, v)
         elif t in ("booleen", "decalage_impair"):
             brut = bool(valeur)
         else:

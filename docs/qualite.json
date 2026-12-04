@@ -1,0 +1,101 @@
+{
+ "versions": [
+  {
+   "version": "1.10.4",
+   "date": "2026-12-04",
+   "lyrx": {
+    "fichiers": 193,
+    "convertis": 193,
+    "sans_perte": 163,
+    "illisibles": 0,
+    "erreurs_internes": 0,
+    "instables": 0,
+    "pertes": 49,
+    "avertissements": 369,
+    "date_analyse": "2026-12-04",
+    "pertes_frequentes": {
+     "Dessin par niveaux de symboles (…) : non converti.": 19,
+     "Variables visuelles (…) : non converti.": 13,
+     "Type de couche « … » non pris en charge (…).": 5,
+     "Aucune couche d'entités vectorielles trouvée dans le fichier.": 5,
+     "Filtres d'affichage : non converti.": 4,
+     "Classe « … » sans borne supérieure : ignorée.": 1,
+     "Couche de symbole « … » non convertie.": 1,
+     "Type de source ArcGIS « … » inconnu : source à reconnecter.": 1
+    }
+   },
+   "qgis": {
+    "fichiers": 205,
+    "convertis": 205,
+    "sans_perte": 144,
+    "illisibles": 0,
+    "erreurs_internes": 0,
+    "instables": 0,
+    "pertes": 74,
+    "avertissements": 381,
+    "date_analyse": "2026-12-04",
+    "pertes_frequentes": {
+     "Couche de symbole QGIS « … » non convertie.": 59,
+     "Méthode de rendu QGIS « … » non prise en charge.": 10,
+     "Méthode de rendu QGIS « … » non prise en charge : seul le premier symbole est repris.": 3,
+     "Rotation selon un champ non convertie.": 1,
+     "Pas de rendu (…) dans la couche.": 1
+    }
+   }
+  },
+  {
+   "version": "1.11.0",
+   "date": "2026-12-04",
+   "lyrx": {
+    "fichiers": 615,
+    "convertis": 615,
+    "sans_perte": 399,
+    "illisibles": 0,
+    "erreurs_internes": 0,
+    "instables": 9,
+    "pertes": 342,
+    "avertissements": 613,
+    "date_analyse": "2026-12-04",
+    "pertes_frequentes": {
+     "Aucune couche d'entités vectorielles trouvée dans le fichier.": 109,
+     "Type de couche « … » non pris en charge (…).": 109,
+     "Connexion de données « … » non prise en charge : source à reconnecter dans QGIS.": 23,
+     "Type de source ArcGIS « … » inconnu : source à reconnecter.": 21,
+     "Variable visuelle « … » non convertie.": 18,
+     "Classe « … » sans borne supérieure : ignorée.": 17,
+     "Effet géométrique « … » sur le symbole entier non converti.": 16,
+     "Méthode de rendu « … » non prise en charge.": 5,
+     "Effet géométrique « … » non converti.": 4,
+     "Filtres d'affichage : non converti.": 4,
+     "Placement de marqueur « … » non converti : marqueur placé simplement.": 4,
+     "Couche de symbole « … » non convertie.": 4,
+     "Type de symbole « … » non pris en charge.": 3,
+     "Relations entre tables : non converti.": 2,
+     "Normalisation par un champ : non converti.": 1,
+     "Normalisation « … » non convertie : les bornes portent sur la valeur brute.": 1,
+     "Aucun champ de classement trouvé.": 1
+    }
+   },
+   "qgis": {
+    "fichiers": 672,
+    "convertis": 653,
+    "sans_perte": 444,
+    "illisibles": 19,
+    "erreurs_internes": 0,
+    "instables": 47,
+    "pertes": 244,
+    "avertissements": 1138,
+    "date_analyse": "2026-12-04",
+    "pertes_frequentes": {
+     "Couche de symbole QGIS « … » non convertie.": 107,
+     "Méthode de rendu QGIS « … » non prise en charge : seul le premier symbole est repris.": 98,
+     "Méthode de rendu QGIS « … » non prise en charge.": 23,
+     "Classe « … » aux bornes non numériques (…) : ignorée.": 7,
+     "Pas de rendu (…) dans la couche.": 4,
+     "Rotation selon un champ différente selon les marqueurs : ArcGIS n'…'une à toute la couche, « … » est reprise pour tous.": 4,
+     "Rotation selon un champ différente selon les marqueurs : ArcGIS n'…',TO_REAL(…)) » est reprise pour tous.": 1
+    }
+   }
+  }
+ ]
+}

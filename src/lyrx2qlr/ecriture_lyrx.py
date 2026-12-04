@@ -15,11 +15,32 @@ from .rapport import Rapport
 _GEOM_MAPLEX = {"point": "Point", "ligne": "Line", "surface": "Polygon"}
 
 
+def _attenuer_couleurs(objet, opacite: float) -> None:
+    """Multiplie l'opacité (dernière valeur, de 0 à 100) de toutes les couleurs CIM trouvées dans objet."""
+    if isinstance(objet, dict):
+        valeurs = objet.get("values")
+        if str(objet.get("type", "")).endswith("Color") and isinstance(valeurs, list) and valeurs:
+            objet["values"] = valeurs[:-1] + [round(float(valeurs[-1]) * opacite, 2)]
+            return
+        for v in objet.values():
+            _attenuer_couleurs(v, opacite)
+    elif isinstance(objet, list):
+        for v in objet:
+            _attenuer_couleurs(v, opacite)
+
+
+def _nom_niveau(niveau: int) -> str:
+    """Nom d'une couche de symbole ArcGIS pour le dessin par niveaux (ArcGIS écrit « Level_0 »…)."""
+    return f"Level_{niveau}"
+
+
 class EcrivainLyrx:
     def __init__(self, catalogue: Catalogue, rapport: Rapport):
         self.cat = catalogue
         self.rapport = rapport
         self.conv = Convertisseur(catalogue, rapport)
+        self._niveaux: Optional[set[int]] = None  # niveaux de dessin rencontrés (couche dessinée par niveaux)
+        self._profondeur = 0  # 0 : symbole d'une classe ; 1 et plus : sous-symbole
 
     def ecrire(self, doc: Document) -> bytes:
         ecr = self.cat.formats["lyrx"]["ecriture"]
@@ -58,12 +79,36 @@ class EcrivainLyrx:
             {"type": "CIMFieldDescription", "alias": alias, "fieldName": champ, "visible": True, "searchMode": "Exact"}
             for champ, alias in couche.alias.items()]
         if couche.rendu:
-            c["renderer"] = self.ecrire_rendu(couche.rendu, couche.geometrie, ou + " > rendu")
+            self._niveaux = set() if couche.rendu.niveaux else None
+            try:
+                c["renderer"] = self.ecrire_rendu(couche.rendu, couche.geometrie, ou + " > rendu")
+            finally:
+                niveaux, self._niveaux = self._niveaux, None
+            if couche.rendu.rotation_expression and couche.rendu.type != "aucun":
+                c["renderer"]["visualVariables"] = [self._rotation(couche.rendu, ou + " > rendu > rotation")]
+            if niveaux:
+                # ArcGIS : liste des niveaux, celui dessiné au-dessus en premier.
+                c["symbolLayerDrawing"] = {
+                    "type": "CIMSymbolLayerDrawing",
+                    "symbolLayers": [{"type": "CIMSymbolLayerIdentifier", "symbolLayerName": _nom_niveau(n)}
+                                     for n in sorted(niveaux, reverse=True)],
+                    "useSymbolLayerDrawing": True}
         else:
             del c["renderer"]
         c["labelVisibility"] = bool(couche.etiquettes_actives and couche.etiquettes)
         c["labelClasses"] = [self.ecrire_etiquette(k, couche.geometrie, f"{ou} > étiquettes « {k.nom} »") for k in couche.etiquettes]
         return c
+
+    def _rotation(self, rendu: Rendu, ou: str) -> dict:
+        """Rotation selon un champ : variable visuelle de rotation (axe Z) d'ArcGIS."""
+        texte, _ = self.conv.expr.depuis_qgis(rendu.rotation_expression, "Arcade", ou)
+        types = {v: k for k, v in self.cat.rendus.get("variables_visuelles_lyrx", {}).get("types_rotation", {}).items()}
+        rien = {"type": "CIMVisualVariableInfo", "randomMax": 360, "visualVariableInfoType": "None"}
+        return {"type": "CIMRotationVisualVariable", "visualVariableInfoX": dict(rien), "visualVariableInfoY": dict(rien),
+                "visualVariableInfoZ": {"type": "CIMVisualVariableInfo", "randomMax": 360, "visualVariableInfoType": "Expression",
+                                        "valueExpressionInfo": {"type": "CIMExpressionInfo", "title": "Custom",
+                                                                "expression": texte, "returnType": "Default"}},
+                "rotationTypeZ": types.get(rendu.rotation_type, "Geographic")}
 
     def _source(self, couche: Couche, ou: str) -> dict:
         return sources.ecrire_lyrx(self.cat, self.rapport, couche, ou)
@@ -71,6 +116,14 @@ class EcrivainLyrx:
     # -- rendu ----------------------------------------------------------------
     def ecrire_rendu(self, rendu: Rendu, geometrie: str, ou: str) -> dict:
         type_cim = self.cat.rendu(rendu.type)["lyrx"]
+        if rendu.type == "aucun":
+            genre = geometrie if geometrie in ("point", "ligne", "surface") else "point"
+            if genre != geometrie:
+                self.rapport.avertir(ou, "« Aucun symbole » sur une couche de géométrie inconnue : symbole vide de points écrit.",
+                                     "Si la couche n'est pas ponctuelle, ArcGIS Pro peut refuser le symbole : en choisir un vide.")
+            self.rapport.info(ou, "Rendu QGIS « Aucun symbole » : ArcGIS Pro reçoit un symbole unique vide "
+                                  "(rien n'est dessiné, les étiquettes restent).")
+            return {"type": type_cim, "patch": "Default", "symbol": self.reference(Symbole(genre=genre), genre, ou), "label": ""}
         if rendu.type == "unique":
             classe = rendu.classes[0] if rendu.classes else Classe(rendu.symbole_defaut)
             return {"type": type_cim, "patch": "Default", "symbol": self.reference(classe.symbole, geometrie, ou), "label": classe.etiquette}
@@ -132,15 +185,26 @@ class EcrivainLyrx:
         type_cim = self.cat.genre(symbole.genre)["lyrx"]
         couches = []
         for i, cs in enumerate(symbole.couches):
-            cim = self.couche_symbole(cs, symbole.genre, f"{ou} > couche {i + 1}")
+            self._profondeur += 1
+            try:
+                cim = self.couche_symbole(cs, symbole.genre, f"{ou} > couche {i + 1}")
+            finally:
+                self._profondeur -= 1
             if cim is not None:
+                if self._niveaux is not None and self._profondeur == 0:
+                    niveau = cs.niveau or 0
+                    cim["name"] = _nom_niveau(niveau)
+                    self._niveaux.add(niveau)
                 couches.append(cim)
         couches.reverse()  # CIM : la première couche est dessinée au-dessus
         s: dict = {"type": type_cim, "symbolLayers": couches}
         if symbole.genre == "point":
             s.update({"haloSize": 1, "scaleX": 1, "angleAlignment": "Display"})
         if symbole.opacite < 1:
-            self.rapport.avertir(ou, f"Opacité du symbole ({symbole.opacite:g}) non reprise : régler la transparence de la couche dans ArcGIS Pro.")
+            # ArcGIS n'a pas d'opacité propre à un symbole : on la reporte sur chaque couleur (même dessin
+            # pour des couches qui ne se chevauchent pas ; leurs superpositions laissent un peu plus voir le dessous).
+            _attenuer_couleurs(couches, symbole.opacite)
+            self.rapport.info(ou, f"Opacité du symbole ({symbole.opacite:g}) reportée sur la transparence de chacune de ses couleurs.")
         return s
 
     def couche_symbole(self, cs: CoucheSymbole, genre: str, ou: str) -> Optional[dict]:
@@ -172,6 +236,9 @@ class EcrivainLyrx:
         if geometrie in _GEOM_MAPLEX:
             lc["maplexLabelPlacementProperties"]["featureType"] = _GEOM_MAPLEX[geometrie]
             lc["standardLabelPlacementProperties"]["featureType"] = _GEOM_MAPLEX[geometrie]
+        cadre = self.cat.etiquettes.get("lyrx_modele_cadre")
+        if cadre and k.props.get(cadre["si"]) is not None:
+            chemins.ecrire(lc, cadre["chemin"], copy.deepcopy(cadre["modele"]))
         ecrire_lyrx(self.conv, self.cat.etiquettes["proprietes"], k.props, lc, ou, geometrie)
         if k.filtre:
             lc["whereClause"], _ = self.conv.expr.depuis_qgis(k.filtre, "SQL", ou + " > filtre")

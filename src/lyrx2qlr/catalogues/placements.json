@@ -75,7 +75,8 @@
       "proprietes": [
         {"nom": "quelles_extremites", "type": "liste", "liste": "extremites_marqueurs", "lyrx": "extremityPlacement", "qgis": "placements", "defaut": "les_deux"},
         {"nom": "orienter", "type": "booleen", "lyrx": "angleToLine", "qgis": "rotate", "defaut": true},
-        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"}
+        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"},
+        {"nom": "retrait", "type": "longueur", "lyrx": "offsetAlongLine", "qgis": "offset_along_line", "qgis_unite": "offset_along_line_unit", "zero_est_absent": true}
       ]
     },
     {
@@ -88,14 +89,15 @@
       ]
     },
     {
-      "_doc": "Lecture seule : marqueurs ArcGIS « aux positions relatives » 0 et/ou 1 = aux extrémités. Écrits ensuite comme « extremites ».",
+      "_doc": "Lecture seule : marqueurs ArcGIS « aux positions relatives » 0 et/ou 1 = aux extrémités. Écrits ensuite comme « extremites ». Le retrait depuis le début et la fin (beginPosition, endPosition) devient le « Décalage le long de la ligne » de QGIS, qui rentre les deux marqueurs de la même distance.",
       "pivot": "extremites",
       "lyrx": {"type": "CIMMarkerPlacementAtRatioPositions", "si": {"positionArray": ["[0, 1]", "[1, 0]", "[0]", "[1]"]}},
       "qgis": {"classe": "MarkerLine", "si_ou": [{"placements": ["FirstVertex", "LastVertex", "FirstVertex|LastVertex", "LastVertex|FirstVertex"]}, {"placements": null, "placement": ["firstvertex", "lastvertex"]}]},
       "proprietes": [
         {"nom": "quelles_extremites", "type": "liste", "liste": "positions_relatives", "lyrx": "positionArray", "qgis": "placements", "defaut": "les_deux"},
         {"nom": "orienter", "type": "booleen", "lyrx": "angleToLine", "qgis": "rotate", "defaut": true},
-        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"}
+        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"},
+        {"nom": "retrait", "type": "longueur", "lyrx": "beginPosition", "lyrx_meme_que": "endPosition", "qgis": "offset_along_line", "qgis_unite": "offset_along_line_unit", "zero_est_absent": true}
       ]
     }
   ]

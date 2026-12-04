@@ -12,6 +12,7 @@ Unités neutres :
 """
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
@@ -31,6 +32,9 @@ class CoucheSymbole:
     actif: bool = True
     sous_symbole: Optional["Symbole"] = None
     placement: Optional[Placement] = None
+    # Niveau de dessin (« niveaux de symboles ») : 0 = dessiné en premier, sous les autres niveaux.
+    # None quand le rendu ne dessine pas par niveaux ; seulement sur les couches du haut d'un symbole.
+    niveau: Optional[int] = None
 
 
 @dataclass
@@ -62,6 +66,87 @@ class Rendu:
     symbole_defaut: Optional[Symbole] = None
     etiquette_defaut: str = ""
     methode: Optional[str] = None
+    # Dessin par niveaux de symboles (QGIS « Niveaux de symboles », ArcGIS « Dessin des couches de
+    # symboles ») : chaque couche de symbole porte son niveau (CoucheSymbole.niveau).
+    niveaux: bool = False
+    # Rotation des symboles ponctuels selon un champ : expression (syntaxe QGIS) de la valeur d'angle,
+    # lue comme ArcGIS la lit : « geographique » (sens horaire, 0 au nord) ou « arithmetique »
+    # (sens antihoraire, 0 à l'est). QGIS tourne toujours en sens horaire.
+    rotation_expression: Optional[str] = None
+    rotation_type: str = "geographique"
+
+    def symboles(self) -> list["Symbole"]:
+        """Les symboles du rendu (classes, puis « autres valeurs »), sans les absents."""
+        return [s for s in [k.symbole for k in self.classes] + [self.symbole_defaut] if s is not None]
+
+
+_ARITHMETIQUE = re.compile(r"\s*90\s*-\s*(?:\((?P<p>.*)\)|(?P<s>[^()+\-]+?))\s*")
+
+
+def rotation_vers_qgis(rendu: Optional[Rendu]) -> Optional[str]:
+    """Angle QGIS (sens horaire) de la rotation selon un champ du rendu, ou None."""
+    if rendu is None or not rendu.rotation_expression:
+        return None
+    if rendu.rotation_type == "arithmetique":
+        return f"90 - ({rendu.rotation_expression})"
+    return rendu.rotation_expression
+
+
+def _equilibree(texte: str) -> bool:
+    """Vrai si aucune parenthèse de « texte » ne se ferme avant d'avoir été ouverte (hors textes entre guillemets)."""
+    ouvertes = 0
+    for morceau in re.split(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"", texte):
+        for c in morceau:
+            ouvertes += {"(": 1, ")": -1}.get(c, 0)
+            if ouvertes < 0:
+                return False
+    return ouvertes == 0
+
+
+def rotation_depuis_qgis(expression: str) -> tuple[str, str]:
+    """Angle QGIS (sens horaire) → (expression, type de rotation). « 90 - (X) » redevient X en
+    sens antihoraire (arithmétique), pour que l'aller-retour garde l'expression d'origine."""
+    m = _ARITHMETIQUE.fullmatch(expression)
+    if m and m.group("p") is not None and not _equilibree(m.group("p")):
+        m = None  # « 90 - (a) + (b) » : les parenthèses n'entourent pas tout le reste
+    if m:
+        return (m.group("p") or m.group("s")).strip(), "arithmetique"
+    return expression.strip(), "geographique"
+
+
+def regler_niveaux(rendu: Optional[Rendu]) -> None:
+    """Garde les niveaux de dessin seulement là où ils ont un sens : sur les couches du haut des
+    symboles d'un rendu dessiné par niveaux. Partout ailleurs, niveau = None."""
+    def effacer(symbole: Optional[Symbole]) -> None:
+        for cs in symbole.couches if symbole else []:
+            cs.niveau = None
+            effacer(cs.sous_symbole)
+    if rendu is None:
+        return
+    for s in rendu.symboles():
+        for cs in s.couches:
+            effacer(cs.sous_symbole)
+            if rendu.niveaux:
+                cs.niveau = cs.niveau or 0
+            else:
+                cs.niveau = None
+    # Seul l'ordre des niveaux compte : 3 et 4 (QGIS) ou Level_5 et Level_7 (ArcGIS) deviennent 0 et 1.
+    rangs = {n: i for i, n in enumerate(sorted({cs.niveau for s in rendu.symboles() for cs in s.couches
+                                                 if cs.niveau is not None}))}
+    for s in rendu.symboles():
+        for cs in s.couches:
+            if cs.niveau is not None:
+                cs.niveau = rangs[cs.niveau]
+
+
+def vide_en_aucun(rendu: Optional[Rendu]) -> Optional[Rendu]:
+    """Un symbole unique sans aucune couche convertie ne dessine rien : c'est « Aucun symbole »
+    (sinon il le deviendrait à la relecture, ArcGIS et QGIS ne gardant pas un symbole vide)."""
+    if rendu is not None and rendu.type == "unique" and len(rendu.classes) == 1 and rendu.symbole_defaut is None:
+        s = rendu.classes[0].symbole
+        if s is not None and not s.couches:
+            return Rendu("aucun")
+    return rendu
 
 
 @dataclass

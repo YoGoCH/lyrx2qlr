@@ -10,11 +10,19 @@ from typing import Optional
 from . import sources, xml_sur
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
-                     Source, Symbole)
+                     Source, Symbole, regler_niveaux, rotation_depuis_qgis, vide_en_aucun)
 from .proprietes import Convertisseur, ProprietesXml, est_trivial, lire_qgis
 from .rapport import Rapport
 
 _GEOM = {"Point": "point", "Line": "ligne", "Polygon": "surface", "0": "point", "1": "ligne", "2": "surface"}
+
+
+def _niveau(couche: ET.Element) -> int:
+    """Niveau de dessin d'une couche de symbole QGIS (attribut « pass » : ordre de dessin)."""
+    try:
+        return max(0, int(couche.get("pass") or 0))
+    except ValueError:
+        return 0
 
 
 def proprietes_couche_xml(couche: ET.Element) -> dict[str, str]:
@@ -49,7 +57,9 @@ class LecteurQlr:
             couche.nom = couche.nom if couche.nom != "couche" else "style"
             doc.couches.append(couche)
             return doc
-        if racine.tag != "qlr":
+        if racine.tag == "maplayers":  # ancien .qlr (QGIS 2), sans l'arbre des couches
+            self.rapport.info("fichier", "Ancien fichier .qlr (QGIS 2) : lu quand même.")
+        elif racine.tag != "qlr":
             raise ValueError(f"Ce fichier n'est pas un fichier de couche QGIS (.qlr) : élément racine « {racine.tag} ».")
         visibles = {n.get("id"): n.get("checked", "Qt::Checked") != "Qt::Unchecked" for n in racine.iter("layer-tree-layer")}
         for ml in racine.iter("maplayer"):
@@ -113,6 +123,32 @@ class LecteurQlr:
 
     # -- rendu ----------------------------------------------------------------
     def lire_rendu(self, r: ET.Element, ou: str) -> Optional[Rendu]:
+        rendu = vide_en_aucun(self._lire_rendu(r, ou))
+        if rendu is not None:
+            rendu.niveaux = r.get("symbollevels") == "1" and rendu.type != "aucun"
+            regler_niveaux(rendu)
+            if rendu.type != "aucun":
+                self._lire_rotation(r, rendu, ou)
+        return rendu
+
+    def _lire_rotation(self, r: ET.Element, rendu: Rendu, ou: str) -> None:
+        """Angle défini par les données sur les marqueurs des symboles ponctuels → rotation selon un
+        champ (ArcGIS n'en a qu'une pour toute la couche)."""
+        angles = [_angle_defini(couche) for s in r.findall("symbols/symbol") if s.get("type") == "marker"
+                  for couche in s.findall("layer")]
+        trouves = [a for a in angles if a]
+        ancienne = r.find("rotation")
+        if not trouves and ancienne is not None and (ancienne.get("field") or "").strip():
+            trouves = angles = [ancienne.get("field").strip()]  # QGIS 2 : rotation posée sur le rendu
+        if not trouves:
+            return
+        retenue = max(set(trouves), key=trouves.count)
+        if any(a != retenue for a in angles):
+            self.rapport.perte(ou, f"Rotation selon un champ différente selon les marqueurs : ArcGIS n'en applique qu'une "
+                                   f"à toute la couche, « {retenue} » est reprise pour tous.")
+        rendu.rotation_expression, rendu.rotation_type = rotation_depuis_qgis(retenue)
+
+    def _lire_rendu(self, r: ET.Element, ou: str) -> Optional[Rendu]:
         t = r.get("type")
         pivot = self.cat.rendu_par("qgis", t)
         symboles = {s.get("name"): s for s in r.findall("symbols/symbol")}
@@ -127,11 +163,15 @@ class LecteurQlr:
             if premier is not None:
                 return Rendu(type="unique", classes=[Classe(self.lire_symbole(premier, ou))])
             return None
+        if pivot == "aucun":
+            return Rendu(type="aucun")
         rendu = Rendu(type=pivot)
         if pivot == "unique":
             s = symboles.get("0")
             if s is None:
                 s = next(iter(symboles.values()), None)
+            if s is not None and self._symbole_invisible(s):
+                return Rendu(type="aucun")  # même dessin que « Aucun symbole »
             rendu.classes.append(Classe(self.lire_symbole(s, ou + " > symbole") if s is not None else None))
             return rendu
         self._champs(rendu, r.get("attr") or "", ou)
@@ -167,6 +207,12 @@ class LecteurQlr:
         else:
             for x in r.findall("ranges/range"):
                 sym = symboles.get(x.get("symbol"))
+                try:
+                    float(x.get("lower")), float(x.get("upper"))
+                except (TypeError, ValueError):
+                    self.rapport.perte(ou, f"Classe « {x.get('label', '')} » aux bornes non numériques "
+                                           f"({x.get('lower')} – {x.get('upper')}) : ignorée.")
+                    continue
                 rendu.classes.append(Classe(
                     symbole=self.lire_symbole(sym, f"{ou} > classe « {x.get('label', '')} »") if sym is not None else None,
                     etiquette=x.get("label") or "", min=float(x.get("lower")), max=float(x.get("upper")),
@@ -175,8 +221,6 @@ class LecteurQlr:
             rendu.methode = self.conv.liste_vers_pivot("methodes_classification", "qgis", cm.get("id") if cm is not None else None, ou, "manuelle")
             if r.find("sizescale") is not None and r.find("sizescale").get("scalemethod"):
                 pass
-        if r.find("rotation") is not None and r.find("rotation").get("field"):
-            self.rapport.perte(ou, "Rotation selon un champ non convertie.")
         return rendu
 
     def _regles_simples(self, r: ET.Element, symboles: dict, ou: str) -> Optional[Rendu]:
@@ -278,6 +322,16 @@ class LecteurQlr:
         finally:
             self.conv.genre_symbole = avant
 
+    def _symbole_invisible(self, s: ET.Element) -> bool:
+        """Symbole sans couche, ou avec seulement la couche invisible qu'écrit ecriture_qlr."""
+        couches = s.findall("layer")
+        if not couches:
+            return True
+        genre = self.cat.genre_par_qgis(s.get("type", ""))
+        vide = self.cat.genre(genre).get("qgis_vide") if genre else None
+        return bool(vide) and len(couches) == 1 and couches[0].get("class") == vide["classe"] and \
+            proprietes_couche_xml(couches[0]) == vide["props"]
+
     def _lire_couches(self, s: ET.Element, symbole: Symbole, ou: str) -> Symbole:
         genre = symbole.genre
         enveloppes = self.cat.classes_enveloppes_qgis()
@@ -301,6 +355,7 @@ class LecteurQlr:
                 for cs in (sous.couches if sous else []):
                     cs.placement = placement
                     cs.actif = cs.actif and actif
+                    cs.niveau = _niveau(couche)
                     symbole.couches.append(cs)
                 continue
             virtuelles = [(classe, props, couche.find("symbol"))]
@@ -313,6 +368,7 @@ class LecteurQlr:
                 cs = self.lire_couche_symbole(classe_v, props_v, sous_v, ou_c)
                 if cs is not None:
                     cs.actif = actif
+                    cs.niveau = _niveau(couche)
                     symbole.couches.append(cs)
         return symbole
 
@@ -403,3 +459,29 @@ class LecteurQlr:
         if reglage.find("background") is not None and reglage.find("background").get("shapeDraw") == "1":
             self.rapport.perte(f"{ou} « {nom} »", "Fond (cadre) des étiquettes non converti.")
         return ClasseEtiquette(nom=nom, filtre=filtre, props=props)
+
+
+def _angle_defini(couche: ET.Element) -> Optional[str]:
+    """Expression de l'angle défini par les données d'une couche de symbole QGIS (sens horaire),
+    sans l'angle propre du marqueur que QGIS y ajoute ; None s'il n'y en a pas."""
+    expression = None
+    for carte in couche.iter("Option"):
+        if carte.get("name") == "angle" and carte.get("type") == "Map":
+            o = {x.get("name"): x.get("value") for x in carte.findall("Option")}
+            if o.get("active") == "true":
+                expression = o.get("expression") if o.get("type") == "3" else \
+                    ('"' + (o.get("field") or "").replace('"', '""') + '"' if o.get("type") == "2" and o.get("field") else None)
+            break
+    if expression is None:
+        p = {x.get("k"): x.get("v") for x in couche.findall("prop")}
+        if p.get("angle_dd_active") == "1":
+            expression = p.get("angle_dd_expression") if p.get("angle_dd_useexpr") == "1" else \
+                ('"' + p["angle_dd_field"].replace('"', '""') + '"' if p.get("angle_dd_field") else None)
+    if not expression or not expression.strip():
+        return None
+    propre = next((o.get("value") for o in couche.findall("Option/Option") if o.get("name") == "angle"), None) or \
+        next((x.get("v") for x in couche.findall("prop") if x.get("k") == "angle"), None)
+    m = re.fullmatch(r"\s*\((.*)\)\s*\+\s*(-?[\d.]+)\s*", expression)
+    if m and propre and abs(float(m.group(2)) - float(propre)) < 1e-9:
+        return m.group(1).strip()
+    return expression.strip()

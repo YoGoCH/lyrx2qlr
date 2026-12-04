@@ -78,6 +78,9 @@
       "err-probleme": "Dites ce qui ne va pas : cochez un problème ou écrivez un commentaire.",
       "contribuer-resultat": "Contribuer",
       "contribuer-resultat-titre": "Envoyer ce fichier pour améliorer lyrx2qlr (bon ou mauvais résultat)",
+      "invitation-echec": "Ce fichier n'a pas pu être converti. En nous l'envoyant (nettoyé, après un aperçu), vous nous aidez à corriger l'outil.",
+      "invitation-pertes": "Une partie de ce fichier n'est pas convertie. En nous l'envoyant (nettoyé, après un aperçu), vous nous aidez à l'ajouter.",
+      "invitation-bouton": "Envoyer ce fichier",
     },
     en: {
       "contrib-titre": "Contribute",
@@ -148,6 +151,9 @@
       "err-probleme": "Say what is wrong: tick a problem or write a comment.",
       "contribuer-resultat": "Contribute",
       "contribuer-resultat-titre": "Send this file to help improve lyrx2qlr (good or bad result)",
+      "invitation-echec": "This file could not be converted. Sending it to us (cleaned, after a preview) helps us fix the tool.",
+      "invitation-pertes": "Part of this file is not converted. Sending it to us (cleaned, after a preview) helps us add it.",
+      "invitation-bouton": "Send this file",
     },
   });
 

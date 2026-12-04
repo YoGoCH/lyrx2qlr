@@ -1,0 +1,331 @@
+"""Améliorations du modèle (feuille de route « amélioration du modèle », étape 1) : niveaux de
+symboles, rendu « Aucun symbole », opacité d'un symbole, cadres d'étiquettes, rotation selon un champ."""
+from __future__ import annotations
+
+import json
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from conftest import comparer_documents
+from lyrx2qlr import api
+from lyrx2qlr.modele import Classe, Couche, CoucheSymbole, Document, Placement, Rendu, Symbole
+from lyrx2qlr.rapport import Rapport
+
+
+def _aplat(couleur, niveau=None):
+    return CoucheSymbole("remplissage_uni", {"couleur": couleur}, niveau=niveau)
+
+
+def _trait(largeur, niveau=None):
+    return CoucheSymbole("trait_uni", {"couleur": [0, 0, 0, 255], "largeur": largeur}, niveau=niveau)
+
+
+def _stable(doc, catalogue, ext):
+    """Écrit puis relit deux fois : le modèle relu doit ensuite rester identique."""
+    relu = api.lire(api.ecrire(doc, ext, catalogue), "x" + ext, catalogue)
+    relu2 = api.lire(api.ecrire(relu, ext, catalogue), "x" + ext, catalogue)
+    assert comparer_documents(relu, relu2) == []
+    return relu
+
+
+def _niveaux_de(doc):
+    return [[cs.niveau for cs in s.couches] for s in doc.couches[0].rendu.symboles()]
+
+
+def _document_niveaux(niveaux=True):
+    classes = [
+        Classe(Symbole("surface", [_aplat([255, 0, 0, 255], 0), _trait(2.0, 2)]), "A", [["a"]]),
+        Classe(Symbole("surface", [_aplat([0, 0, 255, 255], 1), _trait(1.0, 2)]), "B", [["b"]]),
+    ]
+    rendu = Rendu("categories", champs=["type"], classes=classes, niveaux=niveaux)
+    if not niveaux:
+        for k in classes:
+            for cs in k.symbole.couches:
+                cs.niveau = None
+    return Document([Couche("zones", "surface", rendu=rendu)])
+
+
+# --- niveaux de symboles ------------------------------------------------------------------------
+def test_niveaux_vers_arcgis(catalogue):
+    lyrx = json.loads(api.ecrire(_document_niveaux(), ".lyrx", catalogue))
+    couche = lyrx["layerDefinitions"][0]
+    dessin = couche["symbolLayerDrawing"]
+    assert dessin["useSymbolLayerDrawing"] is True
+    # ArcGIS : le niveau dessiné au-dessus en premier
+    assert [i["symbolLayerName"] for i in dessin["symbolLayers"]] == ["Level_2", "Level_1", "Level_0"]
+    classe_a = couche["renderer"]["groups"][0]["classes"][0]["symbol"]["symbol"]["symbolLayers"]
+    assert [(sl["type"], sl["name"]) for sl in classe_a] == [("CIMSolidStroke", "Level_2"), ("CIMSolidFill", "Level_0")]
+
+
+def test_niveaux_vers_qgis(catalogue):
+    xml = ET.fromstring(api.ecrire(_document_niveaux(), ".qlr", catalogue))
+    r = xml.find(".//renderer-v2")
+    assert r.get("symbollevels") == "1"
+    passes = [[c.get("pass") for c in s.findall("layer")] for s in r.findall("symbols/symbol")]
+    assert passes == [["0", "2"], ["1", "2"]]
+
+
+def test_niveaux_aller_retour(catalogue):
+    doc = _document_niveaux()
+    for ext in (".lyrx", ".qlr"):
+        relu = _stable(doc, catalogue, ext)
+        assert relu.couches[0].rendu.niveaux is True
+        assert _niveaux_de(relu) == [[0, 2], [1, 2]]
+
+
+def test_sans_niveaux_rien_n_est_ecrit(catalogue):
+    doc = _document_niveaux(niveaux=False)
+    lyrx = api.ecrire(doc, ".lyrx", catalogue)
+    assert b"symbolLayerDrawing" not in lyrx and b"Level_" not in lyrx
+    xml = ET.fromstring(api.ecrire(doc, ".qlr", catalogue))
+    assert xml.find(".//renderer-v2").get("symbollevels") == "0"
+    assert {c.get("pass") for c in xml.iter("layer")} == {"0"}
+    for ext in (".lyrx", ".qlr"):
+        relu = _stable(doc, catalogue, ext)
+        assert relu.couches[0].rendu.niveaux is False
+        assert _niveaux_de(relu) == [[None, None], [None, None]]
+
+
+def test_niveaux_lus_depuis_arcgis(catalogue):
+    """Liste ArcGIS Level_4, Level_3, Level_0 (comme dans des fichiers réels) : seul l'ordre compte (0, 1)."""
+    symbole = {"type": "CIMSymbolReference", "symbol": {"type": "CIMPolygonSymbol", "symbolLayers": [
+        {"type": "CIMSolidStroke", "enable": True, "name": "Level_4", "width": 1, "color": {"type": "CIMRGBColor", "values": [0, 0, 0, 100]}},
+        {"type": "CIMSolidFill", "enable": True, "name": "Level_0", "color": {"type": "CIMRGBColor", "values": [255, 0, 0, 100]}}]}}
+    couche = {"type": "CIMFeatureLayer", "name": "zones", "renderer": {"type": "CIMSimpleRenderer", "symbol": symbole},
+              "symbolLayerDrawing": {"type": "CIMSymbolLayerDrawing", "useSymbolLayerDrawing": True, "symbolLayers": [
+                  {"type": "CIMSymbolLayerIdentifier", "symbolLayerName": n} for n in ("Level_4", "Level_3", "Level_0")]}}
+    r = Rapport()
+    doc = api.lire(json.dumps({"type": "CIMLayerDocument", "layerDefinitions": [couche]}).encode(), "x.lyrx", catalogue, r)
+    rendu = doc.couches[0].rendu
+    assert rendu.niveaux is True
+    assert [cs.niveau for cs in rendu.classes[0].symbole.couches] == [0, 1]  # aplat dessous, contour dessus
+    assert not any("niveaux" in e.message for e in r.entrees)
+
+
+def test_marqueurs_de_niveaux_differents_restent_separes(catalogue):
+    """QGIS enveloppe les marqueurs d'une ligne : deux niveaux différents → deux enveloppes."""
+    p = Placement("sommets")
+    m1 = CoucheSymbole("marqueur_simple", {"forme": "circle", "taille": 4.0, "couleur": [255, 0, 0, 255]}, placement=p, niveau=0)
+    m2 = CoucheSymbole("marqueur_simple", {"forme": "square", "taille": 2.0, "couleur": [0, 0, 255, 255]}, placement=p, niveau=1)
+    rendu = Rendu("unique", classes=[Classe(Symbole("ligne", [_trait(1.0, 0), m1, m2]))], niveaux=True)
+    doc = Document([Couche("routes", "ligne", rendu=rendu)])
+    xml = ET.fromstring(api.ecrire(doc, ".qlr", catalogue))
+    haut = xml.find(".//renderer-v2/symbols/symbol").findall("layer")
+    assert [(c.get("class"), c.get("pass")) for c in haut] == [("SimpleLine", "0"), ("MarkerLine", "0"), ("MarkerLine", "1")]
+    relu = _stable(doc, catalogue, ".qlr")
+    assert _niveaux_de(relu) == [[0, 0, 1]]
+
+
+# --- rendu « Aucun symbole » ------------------------------------------------------------------
+def test_aucun_symbole_qgis_vers_arcgis_et_retour(catalogue):
+    qml = b"""<qgis version="3.34"><renderer-v2 type="nullSymbol" symbollevels="0" forceraster="0" enableorderby="0"/>
+    <labeling type="simple"><settings><text-style fieldName="nom" fontFamily="Arial" fontSize="10"/></settings></labeling></qgis>"""
+    r = Rapport()
+    doc = api.lire(qml, "x.qml", catalogue, r)
+    assert doc.couches[0].rendu.type == "aucun"
+    assert not any(e.niveau == "perte" and "Aucun symbole" in e.message for e in r.entrees)
+    doc.couches[0].geometrie = "surface"
+    r = Rapport()
+    lyrx = json.loads(api.ecrire(doc, ".lyrx", catalogue, r))
+    rendu = lyrx["layerDefinitions"][0]["renderer"]
+    assert rendu["type"] == "CIMSimpleRenderer"
+    assert rendu["symbol"]["symbol"] == {"type": "CIMPolygonSymbol", "symbolLayers": []}
+    assert any("Aucun symbole" in e.message for e in r.entrees)
+    relu = _stable(doc, catalogue, ".lyrx")
+    assert relu.couches[0].rendu.type == "aucun"
+    xml = ET.fromstring(api.ecrire(relu, ".qlr", catalogue))
+    assert xml.find(".//renderer-v2").get("type") == "nullSymbol"
+    assert xml.find(".//renderer-v2/symbols") is None
+
+
+def test_symbole_unique_invisible_devient_aucun_symbole(catalogue):
+    """Un symbole unique qui ne dessine rien (aucune couche) : même dessin que « Aucun symbole »."""
+    doc = Document([Couche("vide", "ligne", rendu=Rendu("unique", classes=[Classe(Symbole("ligne", []))]))])
+    for ext in (".lyrx", ".qlr"):
+        relu = _stable(doc, catalogue, ext)
+        assert relu.couches[0].rendu.type == "aucun"
+
+
+# --- opacité d'un symbole ------------------------------------------------------------------------
+def test_opacite_du_symbole_reportee_sur_les_couleurs(catalogue):
+    symbole = Symbole("surface", [_aplat([255, 0, 0, 255]), _trait(1.0)], opacite=0.5)
+    doc = Document([Couche("zones", "surface", rendu=Rendu("unique", classes=[Classe(symbole)]))])
+    r = Rapport()
+    lyrx = json.loads(api.ecrire(doc, ".lyrx", catalogue, r))
+    couches = lyrx["layerDefinitions"][0]["renderer"]["symbol"]["symbol"]["symbolLayers"]
+    assert {c["type"]: c["color"]["values"][3] for c in couches} == {"CIMSolidStroke": 50, "CIMSolidFill": 50}
+    assert any("reportée" in e.message and e.niveau == "info" for e in r.entrees)
+
+
+# --- cadres d'étiquettes ------------------------------------------------------------------------
+_QML_CADRE = b"""<qgis version="3.34" labelsEnabled="1">
+<renderer-v2 type="singleSymbol" symbollevels="0"><symbols><symbol type="marker" name="0" alpha="1">
+<layer class="SimpleMarker" enabled="1" pass="0"><Option type="Map"><Option type="QString" name="name" value="circle"/>
+<Option type="QString" name="size" value="2"/><Option type="QString" name="size_unit" value="MM"/>
+<Option type="QString" name="color" value="255,0,0,255"/></Option></layer></symbol></symbols></renderer-v2>
+<labeling type="simple"><settings>
+<text-style fieldName="nom" fontFamily="Arial" fontSize="10" fontSizeUnit="Point" textColor="0,0,0,255">
+<background shapeDraw="1" shapeType="0" shapeSizeType="0" shapeSizeX="1.5" shapeSizeY="0.5" shapeSizeUnit="Point"
+ shapeRadiiX="2" shapeRadiiY="2" shapeRadiiUnit="Point" shapeFillColor="255,255,200,255"
+ shapeStrokeColor="80,80,80,255" shapeStrokeWidth="0.5" shapeStrokeWidthUnit="Point"/>
+</text-style><placement placement="6"/><rendering drawLabels="1"/></settings></labeling></qgis>"""
+
+
+def test_cadre_d_etiquette_qgis_vers_arcgis(catalogue):
+    doc = api.lire(_QML_CADRE, "x.qml", catalogue)
+    props = doc.couches[0].etiquettes[0].props
+    assert props["cadre_forme"] == "rectangle_arrondi"
+    assert props["cadre_couleur"] == [255, 255, 200, 255]
+    assert props["cadre_marge_x"] == 1.5 and props["cadre_marge_y"] == 0.5
+    lyrx = json.loads(api.ecrire(doc, ".lyrx", catalogue))
+    appel = lyrx["layerDefinitions"][0]["labelClasses"][0]["textSymbol"]["symbol"]["callout"]
+    assert appel["type"] == "CIMBalloonCallout" and appel["balloonStyle"] == "RoundedRectangle"
+    assert appel["margin"] == {"type": "CIMTextMargin", "left": 1.5, "right": 1.5, "top": 0.5, "bottom": 0.5}
+    couches = {c["type"]: c for c in appel["backgroundSymbol"]["symbolLayers"]}
+    assert couches["CIMSolidFill"]["enable"] and couches["CIMSolidFill"]["color"]["values"] == [255, 255, 200, 100]
+    assert couches["CIMSolidStroke"]["enable"] and couches["CIMSolidStroke"]["width"] == 0.5
+    for ext in (".lyrx", ".qlr"):
+        relu = _stable(doc, catalogue, ext)
+        cadre = {k: v for k, v in relu.couches[0].etiquettes[0].props.items() if k.startswith("cadre_")}
+        attendu = {k: v for k, v in props.items() if k.startswith("cadre_")}
+        assert cadre.keys() == attendu.keys()
+        for k, v in attendu.items():
+            assert cadre[k] == (pytest.approx(v, abs=1e-3) if isinstance(v, float) else v), k
+
+
+def test_fond_d_etiquette_arcgis_lu_comme_rectangle(catalogue):
+    lc = {"type": "CIMLabelClass", "name": "c", "expression": "$feature.nom", "expressionEngine": "Arcade",
+          "textSymbol": {"type": "CIMSymbolReference", "symbol": {"type": "CIMTextSymbol", "height": 10, "fontFamilyName": "Arial",
+                         "callout": {"type": "CIMBackgroundCallout", "margin": {"type": "CIMTextMargin", "left": 2, "right": 2, "top": 1, "bottom": 1},
+                                     "backgroundSymbol": {"type": "CIMPolygonSymbol", "symbolLayers": [
+                                         {"type": "CIMSolidFill", "enable": True, "color": {"type": "CIMRGBColor", "values": [255, 255, 255, 100]}}]}}}}}
+    couche = {"type": "CIMFeatureLayer", "name": "p", "labelClasses": [lc], "labelVisibility": True,
+              "renderer": {"type": "CIMSimpleRenderer", "symbol": {"type": "CIMSymbolReference", "symbol": {"type": "CIMPointSymbol", "symbolLayers": [
+                  {"type": "CIMVectorMarker", "enable": True, "size": 4}]}}}}
+    r = Rapport()
+    doc = api.lire(json.dumps({"type": "CIMLayerDocument", "layerDefinitions": [couche]}).encode(), "x.lyrx", catalogue, r)
+    props = doc.couches[0].etiquettes[0].props
+    assert props["cadre_forme"] == "rectangle" and props["cadre_couleur"] == [255, 255, 255, 255] and props["cadre_marge_x"] == 2
+    assert not any("non converti" in e.message and "ppel" in e.message for e in r.entrees)
+    xml = ET.fromstring(api.ecrire(doc, ".qlr", catalogue))
+    fond = xml.find(".//text-style/background")
+    assert fond.get("shapeDraw") == "1" and fond.get("shapeType") == "0" and fond.get("shapeFillColor") == "255,255,255,255"
+
+
+# --- rotation selon un champ --------------------------------------------------------------------
+def _document_rotation(expression, sorte="geographique", angle=0.0):
+    marqueur = CoucheSymbole("marqueur_simple", {"couleur": [200, 0, 0, 255], "taille": 6.0, "angle": angle})
+    rendu = Rendu("unique", classes=[Classe(Symbole("point", [marqueur]))],
+                  rotation_expression=expression, rotation_type=sorte)
+    return Document([Couche("points", "point", rendu=rendu)])
+
+
+def test_rotation_vers_arcgis(catalogue):
+    lyrx = json.loads(api.ecrire(_document_rotation('"cap"', "arithmetique"), ".lyrx", catalogue))
+    vv = lyrx["layerDefinitions"][0]["renderer"]["visualVariables"]
+    assert len(vv) == 1 and vv[0]["type"] == "CIMRotationVisualVariable" and vv[0]["rotationTypeZ"] == "Arithmetic"
+    assert vv[0]["visualVariableInfoZ"]["valueExpressionInfo"]["expression"] == "$feature.cap"
+
+
+@pytest.mark.parametrize("sorte, attendu", [("geographique", '"cap" / 10'), ("arithmetique", '90 - ("cap" / 10)')])
+def test_rotation_vers_qgis(catalogue, sorte, attendu):
+    xml = ET.fromstring(api.ecrire(_document_rotation('"cap" / 10', sorte), ".qlr", catalogue))
+    angle = xml.find(".//symbol/layer/data_defined_properties//Option[@name='angle']")
+    options = {o.get("name"): o.get("value") for o in angle.findall("Option")}
+    assert options == {"active": "true", "expression": attendu, "type": "3"}
+
+
+@pytest.mark.parametrize("sorte", ["geographique", "arithmetique"])
+@pytest.mark.parametrize("angle", [0.0, 30.0])
+def test_rotation_aller_retour(catalogue, sorte, angle):
+    for ext in (".lyrx", ".qlr"):
+        rendu = _stable(_document_rotation('"cap" / 10', sorte, angle), catalogue, ext).couches[0].rendu
+        assert (rendu.rotation_expression, rendu.rotation_type) == ('"cap" / 10', sorte)
+
+
+def test_rotation_lue_dans_arcgis_ancienne_forme(catalogue):
+    """Forme des styles Ordnance Survey : expression « [champ] » et rotation arithmétique."""
+    vv = {"type": "CIMRotationVisualVariable", "rotationTypeZ": "Arithmetic",
+          "visualVariableInfoX": {"type": "CIMVisualVariableInfo", "randomMax": 360, "visualVariableInfoType": "None"},
+          "visualVariableInfoZ": {"type": "CIMVisualVariableInfo", "expression": "[Orientation]/10", "randomMax": 360,
+                                  "visualVariableInfoType": "Expression"}}
+    couche = {"type": "CIMFeatureLayer", "name": "p", "renderer": {
+        "type": "CIMSimpleRenderer", "visualVariables": [vv, {"type": "CIMSizeVisualVariable"}],
+        "symbol": {"type": "CIMSymbolReference", "symbol": {"type": "CIMPointSymbol", "symbolLayers": [
+            {"type": "CIMVectorMarker", "enable": True, "size": 4}]}}}}
+    r = Rapport()
+    doc = api.lire(json.dumps({"type": "CIMLayerDocument", "layerDefinitions": [couche]}).encode(), "x.lyrx", catalogue, r)
+    rendu = doc.couches[0].rendu
+    assert (rendu.rotation_expression, rendu.rotation_type) == ('"Orientation"/10', "arithmetique")
+    assert any("Taille selon un champ" in e.message for e in r.entrees)
+    assert not any("rotation" in e.message.lower() and e.niveau == "perte" for e in r.entrees)
+
+
+def test_rotation_lue_dans_qgis_champ_et_ancienne_forme(catalogue):
+    """QGIS : angle défini par un champ (type 2) ; QGIS 2 : propriétés angle_dd_*."""
+    def qml(couche):
+        return f"""<qgis><renderer-v2 type="singleSymbol"><symbols><symbol type="marker" name="0">{couche}</symbol></symbols>
+        </renderer-v2></qgis>""".encode()
+    nouveau = """<layer class="SimpleMarker" enabled="1"><Option type="Map"><Option name="angle" value="0" type="QString"/></Option>
+      <data_defined_properties><Option type="Map"><Option name="properties" type="Map"><Option name="angle" type="Map">
+      <Option name="active" type="bool" value="true"/><Option name="field" type="QString" value="cap"/>
+      <Option name="type" type="int" value="2"/></Option></Option></Option></data_defined_properties></layer>"""
+    ancien = """<layer class="SimpleMarker" enabled="1"><prop k="angle" v="0"/><prop k="angle_dd_active" v="1"/>
+      <prop k="angle_dd_expression" v="360 - orientation / 10"/><prop k="angle_dd_useexpr" v="1"/></layer>"""
+    rendu = api.lire(qml(nouveau), "x.qml", catalogue).couches[0].rendu
+    assert (rendu.rotation_expression, rendu.rotation_type) == ('"cap"', "geographique")
+    rendu = api.lire(qml(ancien), "x.qml", catalogue).couches[0].rendu
+    assert (rendu.rotation_expression, rendu.rotation_type) == ("360 - orientation / 10", "geographique")
+
+
+@pytest.mark.parametrize("texte, attendu", [
+    ("90 - (a) + (b)", ("90 - (a) + (b)", "geographique")),
+    ("90 - a - b", ("90 - a - b", "geographique")),
+    ("90-(\"x\" * 2)", ('"x" * 2', "arithmetique")),
+])
+def test_rotation_depuis_qgis(texte, attendu):
+    from lyrx2qlr.modele import rotation_depuis_qgis
+    assert rotation_depuis_qgis(texte) == attendu
+
+
+# --- retrait des marqueurs aux extrémités -------------------------------------------------------
+def _ligne_marqueurs_extremites(debut, fin):
+    placement = {"type": "CIMMarkerPlacementAtRatioPositions", "angleToLine": True, "beginPosition": debut,
+                 "endPosition": fin, "flipFirst": True, "positionArray": [0, 1]}
+    couche = {"type": "CIMFeatureLayer", "name": "l", "renderer": {"type": "CIMSimpleRenderer", "symbol": {
+        "type": "CIMSymbolReference", "symbol": {"type": "CIMLineSymbol", "symbolLayers": [
+            {"type": "CIMVectorMarker", "enable": True, "size": 4, "markerPlacement": placement},
+            {"type": "CIMSolidStroke", "enable": True, "width": 1, "color": {"type": "CIMRGBColor", "values": [0, 0, 0, 100]}}]}}}}
+    return json.dumps({"type": "CIMLayerDocument", "layerDefinitions": [couche]}).encode()
+
+
+def test_retrait_des_marqueurs_aux_extremites(catalogue):
+    r = Rapport()
+    doc = api.lire(_ligne_marqueurs_extremites(2, 2), "x.lyrx", catalogue, r)
+    assert not [e.message for e in r.entrees if "Position »" in e.message]
+    xml = ET.fromstring(api.ecrire(doc, ".qlr", catalogue))
+    marqueurs = next(c for c in xml.iter("layer") if c.get("class") == "MarkerLine")
+    options = {o.get("name"): o.get("value") for o in marqueurs.findall("Option/Option")}
+    assert float(options["offset_along_line"]) == pytest.approx(2 * 25.4 / 72, abs=1e-3) or \
+        (float(options["offset_along_line"]) == pytest.approx(2) and options["offset_along_line_unit"] == "Point")
+    for ext in (".lyrx", ".qlr"):
+        relu = _stable(doc, catalogue, ext)
+        placement = relu.couches[0].rendu.symboles()[0].couches[-1].placement
+        assert placement.props["retrait"] == pytest.approx(2, abs=1e-3)
+    lyrx = json.loads(api.ecrire(doc, ".lyrx", catalogue))
+    assert "offsetAlongLine\": 2" in json.dumps(lyrx).replace(".0", "")
+
+
+def test_retrait_different_au_debut_et_a_la_fin_averti(catalogue):
+    r = Rapport()
+    api.lire(_ligne_marqueurs_extremites(2, 5), "x.lyrx", catalogue, r)
+    assert any("endPosition" in e.message and e.niveau == "avertissement" for e in r.entrees)
+
+
+def test_symbole_vide_reenregistre_par_arcgis_reste_aucun_symbole(catalogue):
+    """ArcGIS Pro n'écrit pas la liste « symbolLayers » quand elle est vide (relecture du lot 2)."""
+    couche = {"type": "CIMFeatureLayer", "name": "rien", "renderer": {"type": "CIMSimpleRenderer", "patch": "Default",
+              "symbol": {"type": "CIMSymbolReference", "symbol": {"type": "CIMPolygonSymbol", "angleAlignment": "Map"}}}}
+    doc = api.lire(json.dumps({"type": "CIMLayerDocument", "layerDefinitions": [couche]}).encode(), "x.lyrx", catalogue)
+    assert doc.couches[0].rendu.type == "aucun" and doc.couches[0].geometrie == "surface"

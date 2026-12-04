@@ -10,7 +10,7 @@ from typing import Optional
 
 from . import sources
 from .catalogue import DOSSIER_MODELES, Catalogue
-from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole
+from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole, rotation_vers_qgis
 from .proprietes import Convertisseur, ProprietesXml, ecrire_qgis
 from .rapport import Rapport
 
@@ -24,11 +24,11 @@ def identifiant(nom: str, graine: str = "") -> str:
     return f"{propre}_{hashlib.md5((graine + nom).encode('utf-8'), usedforsecurity=False).hexdigest()[:8]}"
 
 
-def _couche_symbole(classe: str, actif: bool) -> ET.Element:
-    """Élément <layer> d'une couche de symbole QGIS. « pass » est l'ordre de dessin (rendu en
-    plusieurs passes), pas un mot de passe : posé par set() pour ne pas tromper les contrôles."""
+def _couche_symbole(classe: str, actif: bool, niveau: Optional[int] = None) -> ET.Element:
+    """Élément <layer> d'une couche de symbole QGIS. « pass » est l'ordre de dessin (niveaux de
+    symboles), pas un mot de passe : posé par set() pour ne pas tromper les contrôles."""
     couche = ET.Element("layer", {"class": classe, "enabled": "1" if actif else "0"})
-    couche.set("pass", "0")
+    couche.set("pass", str(niveau or 0))
     couche.set("locked", "0")
     return couche
 
@@ -50,6 +50,9 @@ class EcrivainQlr:
         self.cat = catalogue
         self.rapport = rapport
         self.conv = Convertisseur(catalogue, rapport)
+        self._rotation: Optional[str] = None  # angle QGIS de la rotation selon un champ du rendu en cours
+        self._rotations_posees = 0
+        self._profondeur = 0  # 0 : symbole d'une classe ; 1 et plus : sous-symbole
 
     # -- document -------------------------------------------------------------
     def ecrire(self, doc: Document) -> bytes:
@@ -99,7 +102,14 @@ class EcrivainQlr:
         ET.SubElement(ml, "provider", encoding="UTF-8").text = fournisseur
         ET.SubElement(ml, "legend", type="default-vector")
         if couche.rendu:
-            ml.append(self.ecrire_rendu(couche.rendu, couche.geometrie, ou + " > rendu"))
+            self._rotation, self._rotations_posees = rotation_vers_qgis(couche.rendu), 0
+            try:
+                ml.append(self.ecrire_rendu(couche.rendu, couche.geometrie, ou + " > rendu"))
+            finally:
+                rotation, self._rotation = self._rotation, None
+            if rotation and couche.rendu.type != "aucun" and not self._rotations_posees:
+                self.rapport.perte(ou + " > rendu", "Rotation selon un champ non reprise : QGIS ne la pose ici que sur les "
+                                                    "marqueurs des symboles ponctuels.")
         if couche.etiquettes:
             ml.append(self.ecrire_etiquettes(couche.etiquettes, couche.geometrie, ou + " > étiquettes"))
         ET.SubElement(ml, "blendMode").text = "0"
@@ -119,7 +129,10 @@ class EcrivainQlr:
     # -- rendu ----------------------------------------------------------------
     def ecrire_rendu(self, rendu: Rendu, geometrie: str, ou: str) -> ET.Element:
         type_qgis = self.cat.rendu(rendu.type)["qgis"]
-        r = ET.Element("renderer-v2", type=type_qgis, symbollevels="0", forceraster="0", enableorderby="0", referencescale="-1")
+        r = ET.Element("renderer-v2", type=type_qgis, symbollevels="1" if rendu.niveaux else "0", forceraster="0",
+                       enableorderby="0", referencescale="-1")
+        if rendu.type == "aucun":
+            return r  # « Aucun symbole » : rien n'est dessiné, les étiquettes restent
         symboles = ET.Element("symbols")
         if rendu.type == "unique":
             classe = rendu.classes[0] if rendu.classes else Classe(rendu.symbole_defaut)
@@ -209,10 +222,12 @@ class EcrivainQlr:
     # -- symboles -------------------------------------------------------------
     def ecrire_symbole(self, symbole: Symbole, nom: str, ou: str) -> ET.Element:
         avant, self.conv.genre_symbole = self.conv.genre_symbole, symbole.genre
+        self._profondeur += 1
         try:
             return self._ecrire_symbole(symbole, nom, ou)
         finally:
             self.conv.genre_symbole = avant
+            self._profondeur -= 1
 
     def _ecrire_symbole(self, symbole: Symbole, nom: str, ou: str) -> ET.Element:
         genre = self.cat.genre(symbole.genre)["qgis"]
@@ -230,7 +245,7 @@ class EcrivainQlr:
                 continue
             if entree.get("famille") == "marqueur" and symbole.genre != "point":
                 groupe = [cs]
-                while i + 1 < len(couches) and couches[i + 1].placement == cs.placement and \
+                while i + 1 < len(couches) and couches[i + 1].placement == cs.placement and couches[i + 1].niveau == cs.niveau and \
                         (self.cat.couche_pour_ecriture(couches[i + 1].type, "qgis") or {}).get("famille") == "marqueur":
                     i += 1
                     groupe.append(couches[i])
@@ -242,7 +257,10 @@ class EcrivainQlr:
                     self.rapport.perte(ou, f"Couche de remplissage « {cs.type} » dans un symbole de {symbole.genre} : ignorée par QGIS.")
                     i += 1
                     continue
-                s.append(self.ecrire_couche_symbole(cs, entree, f"@{nom}@{numero}", ou))
+                element = self.ecrire_couche_symbole(cs, entree, f"@{nom}@{numero}", ou)
+                if self._rotation and self._profondeur == 1 and symbole.genre == "point" and entree.get("famille") == "marqueur":
+                    self._poser_rotation(element)
+                s.append(element)
             numero += 1
             i += 1
         vide = self.cat.genre(symbole.genre).get("qgis_vide")
@@ -257,7 +275,7 @@ class EcrivainQlr:
     def ecrire_couche_symbole(self, cs: CoucheSymbole, entree: dict, nom_sous: str, ou: str) -> ET.Element:
         props = dict(entree["qgis"].get("fixe", {}))
         ecrire_qgis(self.conv, entree.get("proprietes", []), cs.props, props, ou)
-        couche = _couche_symbole(entree["qgis"]["classe"], cs.actif)
+        couche = _couche_symbole(entree["qgis"]["classe"], cs.actif, cs.niveau)
         _option_map(couche, props)
         if entree.get("sous_symbole"):
             sous = cs.sous_symbole or _symbole_vide(entree["sous_symbole"]["genre"])
@@ -270,6 +288,22 @@ class EcrivainQlr:
                 sous = ramene
             couche.append(self.ecrire_symbole(sous, nom_sous, ou + " > sous-symbole"))
         return couche
+
+    def _poser_rotation(self, couche: ET.Element) -> None:
+        """Angle défini par les données (rotation selon un champ). QGIS remplace alors l'angle propre
+        du marqueur : on l'ajoute à l'expression, comme le fait QGIS lui-même."""
+        angle = next((o.get("value") for o in couche.findall("Option/Option") if o.get("name") == "angle"), "0")
+        expression = self._rotation
+        if float(angle or 0):
+            expression = f"({expression}) + {angle}"
+        props = ET.SubElement(ET.SubElement(couche, "data_defined_properties"), "Option", type="Map")
+        ET.SubElement(props, "Option", name="name", value="", type="QString")
+        carte = ET.SubElement(ET.SubElement(props, "Option", name="properties", type="Map"), "Option", name="angle", type="Map")
+        ET.SubElement(carte, "Option", name="active", value="true", type="bool")
+        ET.SubElement(carte, "Option", name="expression", value=expression, type="QString")
+        ET.SubElement(carte, "Option", name="type", value="3", type="int")
+        ET.SubElement(props, "Option", name="type", value="collection", type="QString")
+        self._rotations_posees += 1
 
     def _enveloppe(self, marqueurs: list[CoucheSymbole], genre: str, nom_sous: str, ou: str) -> ET.Element:
         """Un marqueur dans une ligne ou une surface : QGIS l'enveloppe dans une couche de placement."""
@@ -284,7 +318,7 @@ class EcrivainQlr:
             props_placement = placement.props
         props = dict(entree["qgis"].get("fixe", {}))
         ecrire_qgis(self.conv, entree.get("proprietes", []), props_placement, props, ou)
-        couche = _couche_symbole(entree["qgis"]["classe"], marqueurs[0].actif)
+        couche = _couche_symbole(entree["qgis"]["classe"], marqueurs[0].actif, marqueurs[0].niveau)
         _option_map(couche, props)
         sous = Symbole(genre="point", couches=[CoucheSymbole(type=m.type, props=m.props, actif=m.actif) for m in marqueurs])
         couche.append(self.ecrire_symbole(sous, nom_sous, ou + " > marqueur"))

@@ -1,5 +1,33 @@
 # Journal des versions
 
+## v1.11.0 — 4 décembre 2026
+
+Six notions converties en plus, dans les deux sens, trouvées dans les fichiers réels du corpus.
+
+- **Niveaux de symboles** (QGIS « Niveaux de symboles », ArcGIS « Dessin des couches de symboles ») :
+  l'ordre de dessin de chaque couche de symbole est gardé.
+- **« Aucun symbole »** de QGIS ⇄ symbole unique vide d'ArcGIS (rien n'est dessiné, les étiquettes
+  restent).
+- **Opacité propre à un symbole** (QGIS) : reportée sur la transparence de chacune de ses couleurs
+  dans ArcGIS, qui n'en a pas.
+- **Rotation selon un champ** : la variable visuelle de rotation d'ArcGIS (géographique ou
+  arithmétique) ⇄ l'angle « défini par les données » des marqueurs QGIS. Les autres variables
+  visuelles (taille, couleur, transparence) sont nommées dans le rapport.
+- **Cadre des étiquettes** : le fond de QGIS (rectangle, rectangle arrondi, ellipse, couleurs,
+  contour, marges) ⇄ la bulle d'ArcGIS ; le fond simple d'ArcGIS est lu comme un rectangle. L'ombre
+  et les lignes de rappel restent annoncées séparément.
+- **Retrait des marqueurs aux extrémités** d'une ligne (ArcGIS « positions relatives ») ⇄
+  « Décalage le long de la ligne » de QGIS.
+- Page web : après un échec ou une conversion avec pertes, un encadré propose d'« Envoyer ce
+  fichier » (nettoyé, après un aperçu) pour aider à corriger l'outil.
+- Lus aussi : les anciens .qlr de QGIS 2 (racine `<maplayers>`), les .lyrx sans type de document ;
+  une classe QGIS aux bornes non numériques est ignorée et annoncée (au lieu d'une erreur).
+- Outils : le corpus de fichiers réels passe de 400 à près de 1 300 fichiers (recherche sur GitHub,
+  `corpus.py chercher`) ; nouveau tableau de bord qualité, version par version (`docs/qualite.md`).
+- Vérifié : 514 tests ; boucle d'entraînement (graines 11 et 12) sans écart silencieux ; 76 fichiers
+  relus par ArcGIS Pro 3.7 sans rien effacer ; sens des rotations contrôlé en faisant dessiner
+  ArcGIS Pro et QGIS.
+
 ## v1.10.4 — 4 décembre 2026
 
 La conversion ne change pas.

@@ -80,6 +80,58 @@
     "useCodedValue": true,
     "visibility": true
   },
+  "lyrx_modele_cadre": {
+    "_doc": "Cadre (bulle) d'étiquette : objet ArcGIS complet posé avant d'écrire les propriétés « cadre_… » (sinon ArcGIS lirait l'aplat et le contour comme désactivés).",
+    "si": "cadre_forme",
+    "chemin": "textSymbol.symbol.callout",
+    "modele": {
+      "type": "CIMBalloonCallout",
+      "balloonStyle": "Rectangle",
+      "backgroundSymbol": {
+        "type": "CIMPolygonSymbol",
+        "symbolLayers": [
+          {
+            "type": "CIMSolidStroke",
+            "enable": true,
+            "capStyle": "Round",
+            "joinStyle": "Round",
+            "lineStyle3D": "Strip",
+            "miterLimit": 10,
+            "width": 0,
+            "color": {
+              "type": "CIMRGBColor",
+              "values": [
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "type": "CIMSolidFill",
+            "enable": true,
+            "color": {
+              "type": "CIMRGBColor",
+              "values": [
+                255,
+                255,
+                255,
+                100
+              ]
+            }
+          }
+        ]
+      },
+      "margin": {
+        "type": "CIMTextMargin",
+        "left": 0,
+        "right": 0,
+        "top": 0,
+        "bottom": 0
+      }
+    }
+  },
   "proprietes": [
     {"nom": "expression", "type": "expression", "lyrx": "expression", "lyrx_moteur": "expressionEngine", "qgis": "text-style@fieldName", "qgis_drapeau": "text-style@isExpression"},
     {"nom": "visible", "type": "booleen", "lyrx": "visibility", "qgis": "rendering@drawLabels", "defaut": true},
@@ -95,6 +147,15 @@
     {"nom": "placement", "geometrie": "surface", "type": "liste", "liste": "placement_etiquette_surface", "lyrx": "maplexLabelPlacementProperties.polygonPlacementMethod", "qgis": "placement@placement", "defaut": "horizontal"},
     {"nom": "placement", "geometrie": "ligne", "type": "liste", "liste": "placement_etiquette_ligne", "lyrx": "maplexLabelPlacementProperties.linePlacementMethod", "qgis": "placement@placement", "defaut": "parallele"},
     {"nom": "placement", "geometrie": "point", "type": "liste", "liste": "placement_etiquette_point", "lyrx": "maplexLabelPlacementProperties.pointPlacementMethod", "qgis": "placement@placement", "defaut": "autour"},
-    {"nom": "decalage", "type": "longueur", "lyrx": "maplexLabelPlacementProperties.primaryOffset", "qgis": "placement@dist", "qgis_unite": "placement@distUnits"}
+    {"nom": "decalage", "type": "longueur", "lyrx": "maplexLabelPlacementProperties.primaryOffset", "qgis": "placement@dist", "qgis_unite": "placement@distUnits"},
+    {"nom": "cadre_forme", "type": "liste", "liste": "forme_cadre_etiquette", "lyrx": "textSymbol.symbol.callout.balloonStyle", "lyrx_si": {"textSymbol.symbol.callout.type": "CIMBalloonCallout"}, "qgis": "text-style/background@shapeType", "qgis_si": {"text-style/background@shapeDraw": "1"}, "qgis_si_present": {"text-style/background@shapeDraw": "1", "text-style/background@shapeSizeType": "0"}},
+    {"nom": "cadre_forme", "type": "liste", "liste": "fond_etiquette_arcgis", "lyrx": "textSymbol.symbol.callout.type", "lecture_seule": "lyrx"},
+    {"nom": "cadre_couleur", "type": "couleur", "lyrx": "textSymbol.symbol.callout.backgroundSymbol.symbolLayers[type=CIMSolidFill].color", "lyrx_si": {"textSymbol.symbol.callout": "!null"}, "qgis": "text-style/background@shapeFillColor", "qgis_si": {"text-style/background@shapeDraw": "1"}},
+    {"nom": "cadre_contour_couleur", "type": "couleur", "lyrx": "textSymbol.symbol.callout.backgroundSymbol.symbolLayers[type=CIMSolidStroke].color", "lyrx_si": {"textSymbol.symbol.callout.backgroundSymbol.symbolLayers[type=CIMSolidStroke].width": ">0"}, "qgis": "text-style/background@shapeStrokeColor", "qgis_si": {"text-style/background@shapeDraw": "1", "text-style/background@shapeStrokeWidth": ">0"}},
+    {"nom": "cadre_contour_largeur", "type": "longueur", "lyrx": "textSymbol.symbol.callout.backgroundSymbol.symbolLayers[type=CIMSolidStroke].width", "lyrx_si": {"textSymbol.symbol.callout": "!null"}, "qgis": "text-style/background@shapeStrokeWidth", "qgis_unite": "text-style/background@shapeStrokeWidthUnit", "qgis_si": {"text-style/background@shapeDraw": "1"}, "zero_est_absent": true},
+    {"nom": "cadre_marge_x", "type": "longueur", "zero_est_absent": true, "lyrx": "textSymbol.symbol.callout.margin.left", "lyrx_si": {"textSymbol.symbol.callout": "!null"}, "qgis": "text-style/background@shapeSizeX", "qgis_unite": "text-style/background@shapeSizeUnit", "qgis_si": {"text-style/background@shapeDraw": "1", "text-style/background@shapeSizeType": "0"}},
+    {"nom": "cadre_marge_x", "type": "longueur", "lyrx": "textSymbol.symbol.callout.margin.right"},
+    {"nom": "cadre_marge_y", "type": "longueur", "zero_est_absent": true, "lyrx": "textSymbol.symbol.callout.margin.top", "lyrx_si": {"textSymbol.symbol.callout": "!null"}, "qgis": "text-style/background@shapeSizeY", "qgis_unite": "text-style/background@shapeSizeUnit", "qgis_si": {"text-style/background@shapeDraw": "1", "text-style/background@shapeSizeType": "0"}},
+    {"nom": "cadre_marge_y", "type": "longueur", "lyrx": "textSymbol.symbol.callout.margin.bottom"}
   ]
 }

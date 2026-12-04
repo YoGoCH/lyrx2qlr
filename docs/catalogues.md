@@ -114,6 +114,7 @@ Champs facultatifs utiles :
 | `qgis_signe_selon_angle` | signe du décalage QGIS selon l'angle (hachures) : valeurs pour les axes 0, 90, 180, 270, puis pour chaque quadrant |
 | `lyrx_perpendiculaire` | décalage CIM donné en x / y dans le repère de la carte : seule la composante perpendiculaire aux traits est gardée |
 | `lyrx_substitutions` | (image) clé CIM des substitutions de couleurs, appliquées à l'image elle-même (BMP → PNG) |
+| `lyrx_meme_que` | seconde clé CIM qui devrait valoir la même chose (début et fin d'un retrait) : si elle diffère, le rapport l'avertit |
 
 Autres réglages :
 

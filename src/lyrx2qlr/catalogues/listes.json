@@ -162,5 +162,23 @@
     "valeurs": [
       {"pivot": null, "lyrx": "<Null>", "qgis": "NULL"}
     ]
+  },
+  "forme_cadre_etiquette": {
+    "_doc": "Forme du cadre d'étiquette. ArcGIS : bulle (CIMBalloonCallout). QGIS : arrière-plan (0 rectangle, 1 carré, 2 ellipse, 3 cercle). Un rectangle QGIS aux coins arrondis de 2 pt est lu comme un rectangle arrondi.",
+    "inconnu": "signaler",
+    "valeurs": [
+      {"pivot": "rectangle", "lyrx": "Rectangle", "qgis": "0", "qgis_extra": {"text-style/background@shapeRadiiX": "0", "text-style/background@shapeRadiiY": "0"}},
+      {"pivot": "rectangle_arrondi", "lyrx": "RoundedRectangle", "qgis": "0", "qgis_extra": {"text-style/background@shapeRadiiX": "2", "text-style/background@shapeRadiiY": "2", "text-style/background@shapeRadiiUnit": "Point"}},
+      {"pivot": "ellipse", "lyrx": "Oval", "qgis": "2"},
+      {"pivot": "rectangle", "qgis": "1"},
+      {"pivot": "ellipse", "qgis": "3"}
+    ]
+  },
+  "fond_etiquette_arcgis": {
+    "_doc": "Fond d'étiquette ArcGIS (CIMBackgroundCallout) : un rectangle derrière le texte. Lu seulement ; réécrit en bulle rectangulaire.",
+    "inconnu": "signaler",
+    "valeurs": [
+      {"pivot": "rectangle", "lyrx": "CIMBackgroundCallout"}
+    ]
   }
 }

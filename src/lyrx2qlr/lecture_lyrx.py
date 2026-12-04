@@ -8,9 +8,24 @@ from typing import Any, Optional
 from . import chemins, sources
 from .catalogue import Catalogue
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
-                     Source, Symbole)
+                     Source, Symbole, regler_niveaux, vide_en_aucun)
 from .proprietes import Convertisseur, est_trivial, lire_lyrx
 from .rapport import Rapport
+
+def _symbole_de(ref: Optional[dict]) -> Optional[dict]:
+    sym = (ref or {}).get("symbol") if (ref or {}).get("type") == "CIMSymbolReference" else ref
+    return sym if isinstance(sym, dict) else None
+
+
+_SYMBOLES_DE_GEOMETRIE = ("CIMPointSymbol", "CIMLineSymbol", "CIMPolygonSymbol")
+
+
+def _sans_couche(ref: Optional[dict]) -> bool:
+    """Symbole ArcGIS présent mais sans aucune couche de symbole : il ne dessine rien. ArcGIS Pro
+    n'écrit pas la liste « symbolLayers » quand elle est vide."""
+    sym = _symbole_de(ref)
+    return sym is not None and sym.get("type") in _SYMBOLES_DE_GEOMETRIE and not sym.get("symbolLayers")
+
 
 _GEOM_MAPLEX = {"Polygon": "surface", "Line": "ligne", "Point": "point"}
 
@@ -28,6 +43,7 @@ class LecteurLyrx:
         self.rapport = rapport
         self.conv = Convertisseur(catalogue, rapport)
         self._types_effets = self._effets_connus()
+        self._niveaux: Optional[dict[str, int]] = None  # dessin par niveaux de la couche en cours
 
     def _effets_connus(self) -> set[str]:
         types = set()
@@ -46,6 +62,10 @@ class LecteurLyrx:
                                  "Ajouter la version dans catalogues/formats.json après l'avoir testée.")
         if d.get("type") == "CIMLayerDocument":
             definitions = d.get("layerDefinitions") or []
+        elif d.get("type") is None and isinstance(d.get("layerDefinitions"), list):
+            # Fichier écrit par un autre outil, sans le type du document : on le lit quand même.
+            self.rapport.avertir("fichier", "Type du document absent (« CIMLayerDocument » attendu) : lu comme un fichier de couche.")
+            definitions = d["layerDefinitions"]
         elif str(d.get("type", "")).startswith("CIM") and "Layer" in str(d.get("type")):
             definitions = [d]
         else:
@@ -81,7 +101,15 @@ class LecteurLyrx:
                 couche.alias[fd["fieldName"]] = fd["alias"]
         self._signaler(c, self.cat.rendus.get("signaler_lyrx", {}).get("couche", {}), ou)
         if c.get("renderer"):
-            couche.rendu = self.lire_rendu(c["renderer"], ou + " > rendu")
+            self._niveaux = self._niveaux_dessin(c.get("symbolLayerDrawing"))
+            try:
+                couche.rendu = vide_en_aucun(self.lire_rendu(c["renderer"], ou + " > rendu"))
+            finally:
+                niveaux, self._niveaux = self._niveaux, None
+            if couche.rendu is not None:
+                couche.rendu.niveaux = niveaux is not None and couche.rendu.type != "aucun"
+                regler_niveaux(couche.rendu)
+            self._variables_visuelles(c["renderer"], couche.rendu, ou + " > rendu")
         else:
             self.rapport.perte(ou, "Pas de rendu (symbologie) dans la couche.")
         couche.geometrie = self._geometrie(couche, c)
@@ -89,6 +117,47 @@ class LecteurLyrx:
         for i, lc in enumerate(c.get("labelClasses") or []):
             couche.etiquettes.append(self.lire_etiquette(lc, couche.geometrie, f"{ou} > étiquettes « {lc.get('name', i + 1)} »"))
         return couche
+
+    def _variables_visuelles(self, r: dict, rendu: Optional[Rendu], ou: str) -> None:
+        """Variables visuelles ArcGIS : la rotation selon un champ est reprise, les autres annoncées."""
+        cat = self.cat.rendus.get("variables_visuelles_lyrx", {})
+        for v in r.get("visualVariables") or []:
+            t = v.get("type")
+            if t != cat.get("rotation"):
+                libelle = cat.get("non_converties", {}).get(t, t)
+                self.rapport.perte(ou, f"Variable visuelle « {libelle} » non convertie.",
+                                   "Voir docs/limites.md ; à ajouter dans une prochaine version.")
+                continue
+            for axe in ("X", "Y"):
+                if (v.get(f"visualVariableInfo{axe}") or {}).get("visualVariableInfoType", "None") != "None":
+                    self.rapport.perte(ou, f"Rotation 3D selon un champ (axe {axe}) non convertie.")
+            z = v.get("visualVariableInfoZ") or {}
+            sorte = z.get("visualVariableInfoType", "None")
+            if sorte == "None":
+                continue
+            vei = z.get("valueExpressionInfo") or {}
+            if sorte != "Expression" or not (vei.get("expression") or z.get("expression")):
+                self.rapport.perte(ou, f"Rotation « {sorte} » non convertie : seule la rotation selon un champ ou une expression l'est.")
+                continue
+            if rendu is None or rendu.type == "aucun":
+                continue
+            if vei.get("expression"):
+                expression = self.conv.expr.vers_qgis(vei["expression"], "Arcade", ou + " > rotation")
+            else:
+                expression = self.conv.expr.vers_qgis(z["expression"], "VBScript", ou + " > rotation")
+            # Un angle est un nombre : le « + » d'ArcGIS est une addition, pas un collage de textes.
+            expression = re.sub(r"\s*\|\|\s*", " + ", expression or "") or None
+            rendu.rotation_expression = expression
+            rendu.rotation_type = cat.get("types_rotation", {}).get(v.get("rotationTypeZ") or "Geographic", "geographique")
+
+    @staticmethod
+    def _niveaux_dessin(sld: Optional[dict]) -> Optional[dict[str, int]]:
+        """Dessin par niveaux d'ArcGIS : nom de couche de symbole → niveau (0 = dessiné en premier).
+        La liste d'ArcGIS commence par le niveau dessiné au-dessus. None si le dessin par niveaux est coupé."""
+        if not sld or not sld.get("useSymbolLayerDrawing"):
+            return None
+        noms = [i.get("symbolLayerName") for i in sld.get("symbolLayers") or [] if i.get("symbolLayerName")]
+        return {nom: len(noms) - 1 - i for i, nom in enumerate(noms)}
 
     def _signaler(self, objet: dict, liste: dict, ou: str) -> None:
         for chemin, libelle in liste.items():
@@ -99,6 +168,11 @@ class LecteurLyrx:
 
     def _geometrie(self, couche: Couche, c: dict) -> str:
         r = couche.rendu
+        if r and r.type == "aucun":  # « Aucun symbole » : la géométrie est celle du symbole vide
+            sym = _symbole_de((c.get("renderer") or {}).get("symbol")) or {}
+            genre = self.cat.genre_par_lyrx(sym.get("type"))
+            if genre:
+                return genre
         if r:
             for s in [r.symbole_defaut] + [k.symbole for k in r.classes]:
                 if s is not None:
@@ -124,6 +198,8 @@ class LecteurLyrx:
             if r.get("defaultSymbol"):
                 return Rendu(type="unique", classes=[Classe(self.lire_symbole(r["defaultSymbol"], ou), r.get("defaultLabel", ""))])
             return None
+        if pivot == "unique" and _sans_couche(r.get("symbol")):
+            return Rendu(type="aucun")  # symbole vide : rien n'est dessiné (« Aucun symbole » de QGIS)
         rendu = Rendu(type=pivot)
         if pivot == "unique":
             rendu.classes.append(Classe(self.lire_symbole(r.get("symbol"), ou + " > symbole"), r.get("label") or ""))
@@ -203,6 +279,8 @@ class LecteurLyrx:
             self.rapport.avertir(ou, message)
         props, utilisees = lire_lyrx(self.conv, entree.get("proprietes", []), sl, ou)
         cs = CoucheSymbole(type=entree["pivot"], props=props, actif=bool(sl.get("enable", True)))
+        if self._niveaux is not None:
+            cs.niveau = self._niveaux.get(sl.get("name"), 0)
         if entree.get("sous_symbole"):
             chemin = entree["sous_symbole"]["lyrx"]
             utilisees.add(chemin)
@@ -256,6 +334,11 @@ class LecteurLyrx:
         ts = chemins.lire(lc, "textSymbol.symbol") or {}
         if ts.get("haloSymbol") and len((ts["haloSymbol"].get("symbolLayers") or [])) > 1:
             self.rapport.info(ou, "Halo à plusieurs couches : seule la couleur d'aplat est reprise.")
-        if ts.get("callout") or ts.get("shadowColor") and ts.get("shadowOffsetX"):
-            self.rapport.info(ou, "Bulle ou ombre portée des étiquettes non convertie.")
+        appel = ts.get("callout") or {}
+        if appel and appel.get("type") not in ("CIMBalloonCallout", "CIMBackgroundCallout"):
+            self.rapport.info(ou, f"Appel d'étiquette « {appel.get('type')} » non converti.")
+        elif appel.get("leaderLineSymbol") and (appel.get("leaderLineSymbol").get("symbolLayers") or []):
+            self.rapport.info(ou, "Ligne de rappel des étiquettes non convertie : seul le cadre est repris.")
+        if ts.get("shadowColor") and ts.get("shadowOffsetX"):
+            self.rapport.info(ou, "Ombre portée des étiquettes non convertie.")
         return ClasseEtiquette(nom=lc.get("name") or "", filtre=filtre, props=props)

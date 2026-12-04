@@ -15,6 +15,9 @@ analyser : passe chaque fichier du corpus (et des dossiers --local) par l'aller-
       - les types CIM rencontrés que les catalogues ne connaissent pas ;
       - les écarts de l'aller-retour (le modèle neutre doit revenir identique).
     Résultats : sorties/corpus/rapport_<sens>.md et resultats_<sens>.json ; résumé dans docs/corpus.md.
+chercher : cherche sur GitHub (outil « gh », connecté) des .lyrx, .qml et .qlr publics, au plus
+    --par-depot fichiers par dépôt pour garder de la variété, et les ajoute à sources.json (adresse
+    épinglée sur un commit, licence du dépôt). Lancer ensuite « telecharger ».
 paires : compare classe par classe notre conversion d'un .lyrx et la version QGIS publiée par le même
     producteur (corpus/paires.json) → sorties/corpus/paires.md.
 """
@@ -55,8 +58,12 @@ ECARTS_CONNUS = [
      "libellé de légende d'un symbole unique : QGIS n'en a pas (info)"),
     (r"props\.expression : .*\+.* avant, .*\|\|.* après",
      "concaténation VBScript « + » réécrite « || » (même résultat)"),
-    (r"symbole\.opacite : [\d.]+ avant, 1\.0 après",
-     "opacité d'un symbole entier : pas d'équivalent ArcGIS (avertissement)"),
+    (r"symbole(?:_defaut)?\.opacite : [\d.]+ avant, 1\.0 après",
+     "opacité d'un symbole entier : pas d'équivalent ArcGIS, reportée sur ses couleurs (info)"),
+    (r"\.props\.\w*couleur\w* : \[(\d+), (\d+), (\d+), \d+\] avant, \[\1, \2, \3, \d+\] après",
+     "transparence d'une couleur : opacité du symbole QGIS reportée sur ses couleurs (info)"),
+    (r"\.props\.\w*couleur\w*\[3\] : \d+ avant, \d+ après",
+     "transparence d'une couleur : opacité du symbole QGIS reportée sur ses couleurs (info)"),
     (r"\.geometrie : 'inconnu' avant",
      "type de géométrie absent du .qml et sans symbole pour le deviner"),
     (r"etiquettes\[\d+\]\.props\.casse : '(casse_titre|majuscule_initiale)' avant, 'normale' après",
@@ -152,22 +159,39 @@ def _extraire_zip(chemin: Path) -> list[str]:
     return extraits
 
 
+def _chemin_court(fichier: str) -> str:
+    """Windows refuse les chemins de plus de 260 caractères : on raccourcit les plus longs
+    (dossier du dépôt, empreinte du chemin d'origine, fin du nom de fichier)."""
+    if len(str(FICHIERS / fichier)) <= 230:
+        return fichier
+    morceaux = fichier.split("/")
+    nom = morceaux[-1]
+    empreinte = hashlib.sha256(fichier.encode("utf-8")).hexdigest()[:10]
+    return "/".join(morceaux[:2])[:90] + f"/{empreinte}_{nom[-60:]}"
+
+
 def telecharger() -> int:
     sources = json.loads(SOURCES.read_text(encoding="utf-8"))
     nouveaux = erreurs = 0
-    for e in sources:
+    for n, e in enumerate(sources):
+        if e.get("erreur") and not e.get("reessayer", True):
+            continue
+        court = _chemin_court(e["fichier"])
+        if court != e["fichier"]:
+            e.setdefault("chemin_origine", e["fichier"])
+            e["fichier"] = court
         cible = FICHIERS / e["fichier"]
         if cible.exists() and e.get("sha256"):
             continue
         try:
             donnees = _telecharger(e["url"])
+            cible.parent.mkdir(parents=True, exist_ok=True)
+            cible.write_bytes(donnees)
         except Exception as ex:  # noqa: BLE001 — on note l'échec et on continue
             e["erreur"] = str(ex)[:200]
             erreurs += 1
-            print(f"échec : {e['fichier']} ({ex})")
+            print(f"échec : {e['fichier']} ({ex})", flush=True)
             continue
-        cible.parent.mkdir(parents=True, exist_ok=True)
-        cible.write_bytes(donnees)
         e.pop("erreur", None)
         e.update(taille=len(donnees), sha256=hashlib.sha256(donnees).hexdigest(),
                  telecharge_le=datetime.date.today().isoformat())
@@ -180,8 +204,88 @@ def telecharger() -> int:
                 e["erreur"] = "archive illisible"
             cible.unlink()  # on ne garde que les fichiers de symbologie extraits
         nouveaux += 1
+        if nouveaux % 50 == 0:  # sauvegarde en cours de route : une coupure ne fait rien perdre
+            SOURCES.write_text(json.dumps(sources, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            print(f"{nouveaux} téléchargé(s) ({n + 1}/{len(sources)})", flush=True)
     SOURCES.write_text(json.dumps(sources, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{nouveaux} fichier(s) téléchargé(s), {erreurs} échec(s), {len(sources)} source(s) en tout.")
+    return 0
+
+
+# == recherche sur GitHub ================================================================
+GH = Path(r"C:\Program Files\GitHub CLI\gh.exe")
+# Requêtes de recherche de code : (extension, termes). Les termes ciblent ce qui manque au corpus.
+REQUETES = [
+    ("lyrx", "CIMLayerDocument"), ("lyrx", "CIMUniqueValueRenderer"), ("lyrx", "CIMClassBreaksRenderer"),
+    ("lyrx", "CIMSimpleRenderer"), ("lyrx", "visualVariables"), ("lyrx", "CIMProportionalRenderer"),
+    ("lyrx", "CIMHeatMapRenderer"), ("lyrx", "CIMDotDensityRenderer"), ("lyrx", "CIMRasterLayer"),
+    ("lyrx", "CIMGroupLayer"), ("lyrx", "useSymbolLevels"), ("lyrx", "CIMBalloonCallout"),
+    ("lyrx", "CIMPictureMarker"), ("lyrx", "CIMHatchFill"), ("lyrx", "CIMMaplexLabelPlacementProperties"),
+    ("qml", "renderer-v2"), ("qml", "renderer-v2 RuleRenderer"), ("qml", "renderer-v2 graduatedSymbol"),
+    ("qml", "renderer-v2 categorizedSymbol"), ("qml", "heatmapRenderer"), ("qml", "pointDisplacement"),
+    ("qml", "renderer-v2 SvgMarker"), ("qml", "renderer-v2 SVGFill"), ("qml", "renderer-v2 symbollevels=\"1\""),
+    ("qml", "renderer-v2 shapeDraw=\"1\""), ("qml", "renderer-v2 data_defined_properties"),
+    ("qml", "renderer-v2 GeometryGenerator"), ("qml", "renderer-v2 MarkerLine"),
+    ("qlr", "renderer-v2"), ("qlr", "maplayer layer-tree-group"),
+]
+
+
+def _gh(*args: str) -> object:
+    import subprocess
+    r = subprocess.run([str(GH), *args], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip()[:300])
+    return json.loads(r.stdout or "null")
+
+
+def chercher(par_depot: int = 15, limite: int = 200) -> int:
+    """Ajoute à sources.json des fichiers publics trouvés par la recherche de code de GitHub."""
+    sources = json.loads(SOURCES.read_text(encoding="utf-8"))
+    deja = {e["fichier"] for e in sources}
+    par_depot_deja = Counter(e["fichier"].split("/")[1] for e in sources if e["fichier"].startswith("github/"))
+    trouves: dict[tuple[str, str], str] = {}
+    for ext, termes in REQUETES:
+        try:
+            res = _gh("search", "code", termes, "--extension", ext, "--limit", str(limite),
+                      "--json", "repository,path")
+        except RuntimeError as ex:
+            print(f"recherche « {termes} » (.{ext}) : {ex}")
+            time.sleep(60)
+            continue
+        for r in res or []:
+            trouves.setdefault((r["repository"]["nameWithOwner"], r["path"]), ext)
+        print(f".{ext} « {termes} » : {len(res or [])} résultat(s) ; {len(trouves)} fichier(s) distinct(s)")
+        time.sleep(7)  # la recherche de code de GitHub accepte 10 requêtes par minute
+    depots: dict[str, list[str]] = {}
+    for (depot, chemin), _ext in sorted(trouves.items()):
+        depots.setdefault(depot, []).append(chemin)
+    infos: dict[str, tuple[str, str]] = {}
+    ajoutes = 0
+    for depot, chemins in sorted(depots.items()):
+        dossier = depot.replace("/", "__")
+        place = par_depot - par_depot_deja[dossier]
+        if place <= 0:
+            continue
+        candidats = [c for c in chemins if f"github/{dossier}/{c}" not in deja][:place]
+        if not candidats:
+            continue
+        if depot not in infos:
+            try:
+                d = _gh("api", f"repos/{depot}")
+                commit = _gh("api", f"repos/{depot}/commits/{d['default_branch']}")["sha"]
+                licence = ((d.get("license") or {}).get("spdx_id") or "non indiquée").replace("NOASSERTION", "non indiquée")
+                infos[depot] = (commit, licence)
+            except (RuntimeError, KeyError, TypeError) as ex:
+                print(f"{depot} : {ex}")
+                continue
+        commit, licence = infos[depot]
+        for c in candidats:
+            sources.append({"fichier": f"github/{dossier}/{c}",
+                            "url": f"https://raw.githubusercontent.com/{depot}/{commit}/{c}",
+                            "origine": f"https://github.com/{depot}", "licence": licence})
+            ajoutes += 1
+    SOURCES.write_text(json.dumps(sources, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{ajoutes} fichier(s) ajouté(s) à sources.json, venant de {len(infos)} dépôt(s). Lancer « telecharger ».")
     return 0
 
 
@@ -435,7 +539,11 @@ def main() -> int:
     an.add_argument("--sens", choices=("lyrx", "qgis"), default="lyrx",
                     help="lyrx : .lyrx → .qlr → .lyrx ; qgis : .qml/.qlr → .lyrx → .qlr")
     s.add_parser("paires")
+    ch = s.add_parser("chercher")
+    ch.add_argument("--par-depot", type=int, default=15, help="fichiers au plus par dépôt GitHub")
     args = a.parse_args()
+    if args.action == "chercher":
+        return chercher(args.par_depot)
     if args.action == "telecharger":
         return telecharger()
     if args.action == "paires":

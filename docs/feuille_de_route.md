@@ -12,6 +12,11 @@ dans [positionnement.md](positionnement.md). L'outil collaboratif
 | 3 | Proposer la page en anglais | **fait** (v1.2.2) ; rapport en anglais en v1.9.0 | rien |
 | 4 | Rendre le code public | **fait** (17 novembre 2026) : dépôt de travail public, https://github.com/YoGoCH/lyrx2qlr | rien |
 
+**Améliorer la conversion** (plan du 4 décembre 2026) : étape 0 (corpus élargi par la recherche
+sur GitHub, tableau de bord [qualite.md](qualite.md), invitation à « Envoyer ce fichier » après un
+échec) et étape 1 (niveaux de symboles, « Aucun symbole », opacité d'un symbole, rotation selon un
+champ, cadres d'étiquettes, retrait des marqueurs aux extrémités) faites en v1.11.0.
+
 Ordre conseillé : **3 et 4** tout de suite (aucune dépendance), **2** juste après, **1** en
 parallèle (ArcGIS Pro est installé depuis le 15 novembre 2026). On ne fait connaître l'outil **côté ArcGIS** qu'après l'étape 1.
 

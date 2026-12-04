@@ -51,12 +51,12 @@ Tout ce qui n'est pas converti est **écrit dans le rapport** de chaque fichier,
 ## Non pris en charge
 
 **Méthodes de rendu ArcGIS** : symboles proportionnels, densité de points, carte de
-chaleur, diagrammes, dictionnaire, variables visuelles (taille, couleur, rotation ou
-transparence selon un champ), normalisation.
+chaleur, diagrammes, dictionnaire, variables visuelles de taille, de couleur ou de transparence
+selon un champ, rotation 3D ou au hasard, normalisation. La rotation selon un champ (axe Z) est
+convertie, voir « À savoir ».
 
 **Méthodes de rendu QGIS** : ensemble de règles complexes (seul le premier symbole est repris ;
 les règles simples, une valeur par règle sur un même champ, deviennent des valeurs uniques),
-« Aucun symbole »,
 carte de chaleur, déplacement et agrégation de points, polygones inversés, 2,5 D,
 entités fusionnées.
 
@@ -67,20 +67,41 @@ entités fusionnées.
 - Couches de symbole QGIS sans équivalent : marqueurs et remplissages SVG, dégradés, flèches,
   marqueurs aléatoires, remplissage par forme, interpolation… La liste complète est dans
   [couverture_qgis.md](couverture_qgis.md).
-- Rotation selon un champ, et opacité propre à un symbole (vers ArcGIS).
 - Un trait déplacé par l'effet « Déplacer » d'ArcGIS : QGIS ne sait pas déplacer un trait seul,
   il reste à sa place (annoncé).
 - Options QGIS « dessiner seulement à l'intérieur du polygone » (`draw_inside_polygon`) et
   « anneaux » (`ring_filter`) : signalées « à vérifier ».
 
-**Étiquettes** : cadre de fond, ombre, règles de placement fines Maplex (seule la méthode
-principale est reprise), symboles d'appel (bulles), échelles fixées sur une règle
-d'étiquettes QGIS.
+**Étiquettes** : ombre, règles de placement fines Maplex (seule la méthode principale est
+reprise), lignes de rappel et appels autres que la bulle ou le fond, échelles fixées sur une
+règle d'étiquettes QGIS.
 
 **Couche** : jointures et relations de tables, filtres d'affichage, réduction d'entités,
-niveaux de symboles, requêtes de page, couches raster, couches de groupe avec effets.
+requêtes de page, couches raster, couches de groupe avec effets.
 
 ## À savoir
+
+- **Niveaux de symboles** (QGIS « Niveaux de symboles », ArcGIS « Dessin des couches de
+  symboles ») : convertis dans les deux sens. ArcGIS repère chaque niveau par le nom des couches
+  de symbole (« Level_0 », « Level_1 »…).
+- **« Aucun symbole »** de QGIS : ArcGIS Pro reçoit un symbole unique vide (rien n'est dessiné,
+  les étiquettes restent), et inversement.
+- **Opacité propre à un symbole** (QGIS) : ArcGIS n'en a pas ; elle est reportée sur la
+  transparence de chacune des couleurs du symbole.
+- **Rotation selon un champ** : la variable visuelle de rotation d'ArcGIS (axe Z, selon un champ
+  ou une expression) devient l'angle « défini par les données » des marqueurs des symboles
+  ponctuels dans QGIS, et inversement. Rotation « géographique » (sens horaire, 0 au nord) :
+  même expression ; « arithmétique » (sens antihoraire, 0 à l'est) : QGIS reçoit `90 - (…)`
+  (vérifié en faisant dessiner ArcGIS Pro : en arithmétique, la valeur 0 tourne le symbole vers
+  l'est).
+  ArcGIS n'a qu'une rotation pour toute la couche : si les marqueurs QGIS en ont plusieurs, la
+  plus fréquente est reprise (annoncé).
+- **Cadre d'étiquette** : le fond de QGIS (rectangle, rectangle arrondi, ellipse ; couleur,
+  contour, marges) devient une bulle ArcGIS, et inversement ; le fond ArcGIS
+  (`CIMBackgroundCallout`) est lu comme un rectangle.
+- **Retrait des marqueurs aux extrémités** (ArcGIS « positions relatives » avec un retrait depuis le
+  début et la fin) : devient le « Décalage le long de la ligne » de QGIS, qui n'a qu'une valeur
+  pour les deux bouts (un retrait différent est averti).
 
 - **Polices ESRI** : 29 caractères de « ESRI Default Marker » (les plus courants : ronds,
   carrés, triangles, polygones pleins ou creux, croix, étoiles) sont remplacés par des formes

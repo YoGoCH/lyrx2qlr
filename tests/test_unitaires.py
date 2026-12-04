@@ -228,9 +228,17 @@ def test_contour_d_un_aplat_deplace_suit_l_aplat(catalogue):
     assert "Trait déplacé" in retour.rapport.en_texte()
 
 
-def test_symbole_sans_couche_reste_invisible(catalogue):
+def test_symbole_unique_sans_couche_devient_aucun_symbole(catalogue):
+    """Symbole unique sans couche : rien n'est dessiné, comme le rendu QGIS « Aucun symbole »."""
+    qlr = _vers_qlr(catalogue, _document("CIMPolygonSymbol", [])).donnees
+    assert b'type="nullSymbol"' in qlr and _options(qlr) == []
+
+
+def test_classe_sans_couche_reste_invisible(catalogue):
     """Sans couche, QGIS mettrait un symbole par défaut : on écrit une couche qui ne dessine rien."""
-    opt = _options(_vers_qlr(catalogue, _document("CIMPolygonSymbol", [])).donnees)
+    from lyrx2qlr.modele import Classe, Couche, Document, Rendu, Symbole
+    rendu = Rendu("categories", champs=["t"], classes=[Classe(Symbole("surface", []), "a", [["a"]])])
+    opt = _options(api.ecrire(Document([Couche("essai", "surface", rendu=rendu)]), ".qlr", catalogue))
     assert opt == [opt[0]] and opt[0]["_classe"] == "SimpleFill"
     assert opt[0]["style"] == "no" and opt[0]["outline_style"] == "no"
 

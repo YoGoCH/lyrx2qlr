@@ -266,6 +266,12 @@ def symboles_de_qlr(donnees: bytes) -> list:
     return [s.clone() for s in couches[0].renderer().symbols(QgsRenderContext())]
 
 
+def _image_unie(img) -> bool:
+    """Vrai si l'image n'a qu'une seule couleur (le symbole n'a rien dessiné)."""
+    fond = img.pixel(0, 0)
+    return all(img.pixel(x, y) == fond for x in range(img.width()) for y in range(img.height()))
+
+
 def ecart_image(a, b):
     """Part de pixels nettement différents entre deux images de même taille."""
     if a.size() != b.size():
@@ -343,7 +349,9 @@ def comparer(cat, nom: str, original: bytes, ext: str, dossier: Path, id_cas: st
     qlr_avant = original if ext == ".qlr" else r1.donnees
     qlr_apres = r2.donnees if ext == ".qlr" else api.convertir(r2.donnees, "retour.lyrx", cat).donnees
     sa, sb = symboles_de_qlr(qlr_avant), symboles_de_qlr(qlr_apres)
-    if len(sa) != len(sb):
+    # Un symbole en plus ou en moins qui ne dessine rien (« Aucun symbole » contre un symbole
+    # invisible) ne change pas la carte : seuls comptent ceux qui dessinent quelque chose.
+    if len(sa) != len(sb) and any(not _image_unie(image(s)) for s in (sa if len(sa) > len(sb) else sb)):
         fiche["ecarts_image"].append({"symbole": -1, "ecart": 1.0, "message": f"{len(sa)} symboles avant, {len(sb)} après"})
     for i, (a, b) in enumerate(zip(sa, sb)):
         ia, ib = image(a), image(b)

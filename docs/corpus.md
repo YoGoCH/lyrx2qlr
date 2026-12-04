@@ -20,6 +20,14 @@ Tout est dans `corpus/` :
 
 419 fichiers (97 Mo) : 205 .lyrx, 204 .qml, 5 .qlr et les archives d'où certains sont extraits.
 
+**Élargi le 4 décembre 2026 (v1.11.0)** par `corpus.py chercher` : 987 fichiers de plus, venus de
+365 dépôts GitHub publics (au plus 15 par dépôt). L'analyse compte maintenant 615 .lyrx et 672
+fichiers QGIS différents, 0 erreur interne. Les nouveaux fichiers font apparaître 9 allers-retours
+instables côté ArcGIS et 47 côté QGIS : formes de marqueurs QGIS sans équivalent (flèches,
+demi-carrés…), sources PostgreSQL en requête SQL, expressions Python d'étiquettes, valeurs
+numériques de catégories. C'est la prochaine liste de travail ; l'évolution est suivie dans
+[qualite.md](qualite.md). Le tableau détaillé ci-dessous date de la v1.2.0.
+
 | Provenance | Fichiers | Licence |
 |---|---|---|
 | Ordnance Survey, `OSMM-Topography-Layer-stylesheets` et `OS-NGD-Stylesheets` (GitHub) | 222 | voir le dépôt |
@@ -54,7 +62,25 @@ l'analyse avec `--local`.
 
 # Comparer notre conversion aux paires faites à la main (sorties\corpus\paires.md)
 .\outils\py.ps1 outils\entrainement\corpus.py paires
+
+# Chercher de nouveaux fichiers publics sur GitHub (outil « gh » connecté), puis les télécharger
+.\outils\py.ps1 outils\entrainement\corpus.py chercher
+.\outils\py.ps1 outils\entrainement\corpus.py telecharger
+
+# Tableau de bord qualité (docs\qualite.md), après les deux analyses, à chaque version
+.\outils\py.ps1 outils\entrainement\qualite.py
 ```
+
+`chercher` garde au plus 15 fichiers par dépôt, pour la variété, et épingle chaque adresse sur un
+commit. La recherche de code de GitHub est limitée à 10 demandes par minute : une demande refusée
+(« rate limit ») est simplement sautée, relancer plus tard. `telecharger` raccourcit les chemins trop
+longs pour Windows (empreinte et fin du nom ; le chemin d'origine reste dans `chemin_origine`),
+note l'échec d'un fichier sans s'arrêter et enregistre `sources.json` tous les 50 fichiers.
+
+Le **tableau de bord qualité** ([qualite.md](qualite.md)) garde les chiffres de chaque version
+(fichiers sans perte, erreurs internes, allers-retours instables, pertes les plus fréquentes) et
+montre ce qui a changé depuis la précédente. Il ne contient que des nombres et des familles de
+messages, sans nom de fichier : le dépôt est public.
 
 Chaque rapport donne : le nombre de fichiers convertis, sans perte, illisibles, les **erreurs
 internes** (doivent rester à 0), les **allers-retours instables** (le modèle ne revient pas
