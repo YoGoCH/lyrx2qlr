@@ -35,7 +35,18 @@
       "ajout-catalogues": "Catalogues : +{n} lignes",
       "ajout-regles": "+{n} règles de correspondance",
       "ajout-aucun": "Sans changement du modèle ni des catalogues",
-      "sous-titre": "Symbologies ArcGIS Pro <b>.lyrx</b> ⇄ QGIS <b>.qlr</b>, dans les deux sens.",
+      "sous-titre": "Symbologies ArcGIS Pro <b>.lyrx</b> ⇄ couches et styles QGIS <b>.qlr</b>, <b>.qml</b>, dans les deux sens.",
+      "faq-titre": "Questions fréquentes",
+      "faq-qml-q": "Comment convertir un style QGIS .qml en .lyrx ?",
+      "faq-qml-r": "Déposez le .qml dans le cadre ci-dessus : vous obtenez un .lyrx à ajouter à une carte d'ArcGIS Pro. Un .qml ne contient que le style, sans la source de données : il faudra donc la reconnecter dans ArcGIS Pro. Un .qlr, lui, garde la source.",
+      "faq-lyrx-q": "Comment ouvrir un .lyrx dans QGIS ?",
+      "faq-lyrx-r": "Déposez le .lyrx ici : le .qlr produit s'ouvre en le glissant dans QGIS, avec sa symbologie, ses étiquettes et sa source. L'extension QGIS lyrx2qlr fait la même chose sans quitter QGIS.",
+      "faq-lyr-q": "Et les fichiers .lyr ou .mxd d'ArcMap ?",
+      "faq-lyr-r": "Ce sont des fichiers binaires fermés, que cette page ne sait pas lire. ArcGIS Pro, lui, les ouvre : ajoutez le .lyr à une carte (ou importez le .mxd), enregistrez la couche comme fichier de couche <b>.lyrx</b>, puis déposez-le ici.",
+      "faq-envoi-q": "Mes fichiers sont-ils envoyés quelque part ?",
+      "faq-envoi-r": "Non. Python tourne dans votre navigateur, et la conversion se fait dans cet onglet. Seul le bouton « Envoyer » de l'outil « Contribuer » transmet un fichier, nettoyé et après votre accord. Les mots de passe des bases de données ne sont jamais recopiés.",
+      "faq-prix-q": "Est-ce gratuit ?",
+      "faq-prix-r": "Oui : sans compte, sans installation, et le code est ouvert (licence GPL-3.0). Il n'y a pas de publicité.",
       "preface-1": "Dans nos métiers, l'<strong>interopérabilité</strong> ne devrait pas être un argument de vente, encore moins une arme pour garder ses clients. Ingénieurs, géomaticiens, spécialistes de l'environnement : nous devons communiquer et partager notre travail. Passer une carte d'un logiciel à l'autre sans en perdre le sens, c'est ce qui rend cette collaboration possible.",
       "preface-2": "lyrx2qlr est gratuit, et il dit honnêtement ce qu'il n'a pas su convertir.",
       "depot-zone": "Déposer des fichiers",
@@ -125,7 +136,18 @@
       "ajout-catalogues": "Catalogues: +{n} lines",
       "ajout-regles": "+{n} matching rules",
       "ajout-aucun": "No change to the model or the catalogues",
-      "sous-titre": "ArcGIS Pro <b>.lyrx</b> ⇄ QGIS <b>.qlr</b> symbology, both ways.",
+      "sous-titre": "ArcGIS Pro <b>.lyrx</b> symbology ⇄ QGIS <b>.qlr</b> layer files and <b>.qml</b> styles, both ways.",
+      "faq-titre": "Frequently asked questions",
+      "faq-qml-q": "How do I convert a QGIS .qml style to .lyrx?",
+      "faq-qml-r": "Drop the .qml in the box above: you get a .lyrx to add to an ArcGIS Pro map. A .qml holds only the style, not the data source, so you will need to reconnect the data in ArcGIS Pro. A .qlr keeps the source.",
+      "faq-lyrx-q": "How do I open a .lyrx in QGIS?",
+      "faq-lyrx-r": "Drop the .lyrx here: drag the .qlr you get into QGIS, and it opens with its symbology, labels and source. The lyrx2qlr QGIS plugin does the same without leaving QGIS.",
+      "faq-lyr-q": "What about ArcMap .lyr or .mxd files?",
+      "faq-lyr-r": "They are closed binary files that this page cannot read. ArcGIS Pro can open them: add the .lyr to a map (or import the .mxd), save the layer as a <b>.lyrx</b> layer file, then drop it here.",
+      "faq-envoi-q": "Are my files sent anywhere?",
+      "faq-envoi-r": "No. Python runs in your browser and the conversion happens in this tab. Only the “Send” button of the “Contribute” panel transmits a file, cleaned and with your approval. Database passwords are never copied.",
+      "faq-prix-q": "Is it free?",
+      "faq-prix-r": "Yes: no account, no installation, and the code is open (GPL-3.0 licence). There are no ads.",
       "preface-1": "In our fields, <strong>interoperability</strong> should not be a sales pitch, let alone a way to lock customers in. Engineers, GIS specialists, environmental scientists: we need to communicate and share our work. Moving a map from one software to another without losing its meaning is what makes that collaboration possible.",
       "preface-2": "lyrx2qlr is free, and it tells you honestly what it could not convert.",
       "depot-zone": "Drop files",
@@ -198,10 +220,12 @@
 
   const ADRESSE = { fr: "https://lyrx2qlr.papetche.ch/", en: "https://lyrx2qlr.papetche.ch/?lang=en" };
   const META_EN = {
-    description: "Convert ArcGIS Pro (.lyrx) symbology to QGIS (.qlr) and back, in your browser. One codebase, readable rules, and your files stay on your machine.",
-    "og:description": "Converts ArcGIS Pro symbology (.lyrx) to QGIS layer files (.qlr), and back. Free, in the browser, with a report of what could not be converted.",
-    "og:image:alt": "lyrx2qlr: ArcGIS Pro .lyrx ⇄ QGIS .qlr symbology",
+    description: "Convert ArcGIS Pro (.lyrx) symbology to QGIS layer files and styles (.qlr, .qml), and back. Free, nothing to install: the conversion runs in your browser and your files stay on your machine.",
+    "og:title": "lyrx2qlr — ArcGIS Pro .lyrx ⇄ QGIS .qlr / .qml",
+    "og:description": "Converts ArcGIS Pro symbology (.lyrx) to QGIS layer files and styles (.qlr, .qml), and back. Free, in the browser, with a report of what could not be converted.",
+    "og:image:alt": "lyrx2qlr: ArcGIS Pro .lyrx ⇄ QGIS .qlr and .qml symbology",
   };
+  const TITRE = { fr: document.title, en: "lyrx2qlr — convert .lyrx ⇄ .qlr / .qml (ArcGIS Pro ⇄ QGIS)" };
   const balise = nom => document.querySelector(`meta[name="${nom}"], meta[property="${nom}"]`);
   const META_FR = Object.fromEntries(Object.keys(META_EN).map(n => [n, balise(n)?.getAttribute("content")]));
 
@@ -209,6 +233,7 @@
   function appliquerTete() {
     const canonique = document.querySelector('link[rel="canonical"]');
     if (canonique) canonique.href = ADRESSE[langue];
+    document.title = TITRE[langue];
     const url = balise("og:url");
     if (url) url.setAttribute("content", ADRESSE[langue]);
     const textes = langue === "en" ? META_EN : META_FR;

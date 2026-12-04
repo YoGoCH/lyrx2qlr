@@ -2,6 +2,17 @@
   "_doc": "Nouveautés affichées sur la page. Textes écrits à la main (la plus récente en tête) ; « ajouts » est calculé par outils/nouveautes.py.",
   "versions": [
     {
+      "version": "1.10.4",
+      "date": "2026-12-04",
+      "fr": "Questions fréquentes sur la page (.qml, .lyr d'ArcMap, confidentialité), et le .qml enfin cité dans le titre.",
+      "en": "Frequently asked questions on the page (.qml, ArcMap .lyr, privacy), and .qml now named in the title.",
+      "ajouts": {
+        "modele": 0,
+        "catalogues": 0,
+        "regles": 0
+      }
+    },
+    {
       "version": "1.10.3",
       "date": "2026-11-25",
       "fr": "Le logo de QGIS signale l'encadré de l'extension sur la page.",

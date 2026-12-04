@@ -1,5 +1,17 @@
 # Journal des versions
 
+## v1.10.4 — 4 décembre 2026
+
+La conversion ne change pas.
+
+- Page web plus facile à trouver : le titre de l'onglet, la description et les balises de partage
+  citent les trois formats (.lyrx, .qlr et .qml) ; le sous-titre parle des « couches et styles
+  QGIS ». Titre de l'onglet aussi en anglais sur la page anglaise.
+- Nouvel encadré « Questions fréquentes » : convertir un .qml en .lyrx, ouvrir un .lyrx dans QGIS,
+  les fichiers .lyr et .mxd d'ArcMap, la confidentialité, la gratuité (en français et en anglais).
+- Description de l'outil pour les moteurs de recherche (bloc « SoftwareApplication » de
+  schema.org) ; `sitemap.xml` mis à jour.
+
 ## v1.10.3 — 25 novembre 2026
 
 La conversion ne change pas.

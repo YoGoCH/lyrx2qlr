@@ -154,6 +154,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; backgro
 
 /* --- blocs explicatifs ------------------------------------------------------------------------ */
 .bloc { margin-top: 36px; padding: 20px 18px; box-shadow: var(--ombre); }
+.faq details { margin: 0; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--doux) 30%, transparent); }
+.faq details:first-of-type { border-top: 0; }
+.faq summary { color: var(--encre); font-size: 1rem; font-weight: 600; }
+.faq details p { margin: 8px 0 2px; color: var(--doux); }
 .intro { margin: 4px 0 16px; color: var(--doux); }
 .principes { list-style: none; margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .principes li { border-width: 2px; padding: 10px 12px 12px; font-size: .93rem; }

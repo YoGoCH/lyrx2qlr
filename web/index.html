@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lyrx2qlr</title>
-<meta name="description" content="Conversion de symbologies ArcGIS Pro (.lyrx) ↔ QGIS (.qlr), dans le navigateur. Un seul code, des règles lisibles, et vos fichiers restent chez vous.">
+<title>lyrx2qlr — convertir .lyrx ⇄ .qlr / .qml (ArcGIS Pro ⇄ QGIS)</title>
+<meta name="description" content="Convertir les symbologies ArcGIS Pro (.lyrx) en couches et styles QGIS (.qlr, .qml), et inversement. Gratuit et sans installation : la conversion se fait dans le navigateur, vos fichiers restent chez vous.">
 <link rel="canonical" href="https://lyrx2qlr.papetche.ch/">
 <link rel="alternate" hreflang="fr" href="https://lyrx2qlr.papetche.ch/">
 <link rel="alternate" hreflang="en" href="https://lyrx2qlr.papetche.ch/?lang=en">
@@ -15,18 +15,30 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="papetche.ch">
-<meta property="og:title" content="lyrx2qlr — ArcGIS Pro ⇄ QGIS">
-<meta property="og:description" content="Convertit les symbologies ArcGIS Pro (.lyrx) en couches QGIS (.qlr), et inversement. Gratuit, dans le navigateur, avec un rapport de ce qui n'a pas été converti.">
+<meta property="og:title" content="lyrx2qlr — ArcGIS Pro .lyrx ⇄ QGIS .qlr / .qml">
+<meta property="og:description" content="Convertit les symbologies ArcGIS Pro (.lyrx) en couches et styles QGIS (.qlr, .qml), et inversement. Gratuit, dans le navigateur, avec un rapport de ce qui n'a pas été converti.">
 <meta property="og:url" content="https://lyrx2qlr.papetche.ch/">
 <meta property="og:image" content="https://lyrx2qlr.papetche.ch/apercu.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="lyrx2qlr : symbologies ArcGIS Pro .lyrx ⇄ QGIS .qlr">
+<meta property="og:image:alt" content="lyrx2qlr : symbologies ArcGIS Pro .lyrx ⇄ QGIS .qlr et .qml">
 <meta property="og:locale" content="fr_CH">
 <meta property="og:locale:alternate" content="en_GB">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f3f4f6">
-<link rel="stylesheet" href="style.css?v=3573066b">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "lyrx2qlr",
+ "url": "https://lyrx2qlr.papetche.ch/",
+ "description": "Conversion de symbologies ArcGIS Pro (.lyrx) ⇄ QGIS (.qlr, .qml), dans les deux sens, dans le navigateur.",
+ "applicationCategory": "UtilitiesApplication", "operatingSystem": "Navigateur web, Windows, macOS, Linux",
+ "inLanguage": ["fr", "en"], "isAccessibleForFree": true,
+ "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CHF"},
+ "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+ "fileFormat": [".lyrx", ".qlr", ".qml"],
+ "codeRepository": "https://github.com/YoGoCH/lyrx2qlr",
+ "author": {"@type": "Person", "name": "Yoann", "url": "https://papetche.ch/"}}
+</script>
+<link rel="stylesheet" href="style.css?v=62772120">
 <!-- Style (papetche ou sobre) et mode (clair ou sombre) choisis la dernière fois, appliqués avant l'affichage pour éviter un clignotement -->
 <script>try { if (localStorage.getItem("lyrx2qlr-style") === "papetche") delete document.documentElement.dataset.style; var t = localStorage.getItem("lyrx2qlr-theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
@@ -56,7 +68,7 @@
     </svg>
     <div>
       <h1>lyrx2qlr</h1>
-      <p class="sous-titre" data-i18n-html="sous-titre">Symbologies ArcGIS Pro <b>.lyrx</b> ⇄ QGIS <b>.qlr</b>, dans les deux sens.</p>
+      <p class="sous-titre" data-i18n-html="sous-titre">Symbologies ArcGIS Pro <b>.lyrx</b> ⇄ couches et styles QGIS <b>.qlr</b>, <b>.qml</b>, dans les deux sens.</p>
     </div>
   </header>
 
@@ -168,8 +180,8 @@
     <h2 id="titre-chiffres" data-i18n="chiffres-titre">Construit et testé sur du concret</h2>
     <ul class="chiffres">
       <li><b data-chiffre="tests">471</b> <span data-i18n="chiffre-tests">tests automatiques</span></li>
-      <li><b data-chiffre="lyrx">263</b> <span data-i18n-html="chiffre-lyrx">fichiers <b>.lyrx</b> réels</span></li>
-      <li><b data-chiffre="qgis">249</b> <span data-i18n-html="chiffre-qgis">fichiers <b>.qlr / .qml</b> réels</span></li>
+      <li><b data-chiffre="lyrx">193</b> <span data-i18n-html="chiffre-lyrx">fichiers <b>.lyrx</b> réels</span></li>
+      <li><b data-chiffre="qgis">205</b> <span data-i18n-html="chiffre-qgis">fichiers <b>.qlr / .qml</b> réels</span></li>
       <li><b data-chiffre="regles">568</b> <span data-i18n="chiffre-regles">règles dans les catalogues</span></li>
       <li><b data-chiffre="arcgis">1009</b> <span data-i18n-html="chiffre-arcgis">fichiers produits <b>relus par ArcGIS Pro</b></span></li>
     </ul>
@@ -177,6 +189,30 @@
       <summary data-i18n="chiffres-comment">Comment c'est vérifié</summary>
       <p><span data-i18n="chiffres-texte">Chaque fichier fait l'aller-retour (ArcGIS → QGIS → ArcGIS, et l'inverse) et doit revenir identique, sauf écart connu et annoncé.</span>
         <span id="chiffres-date"></span></p>
+    </details>
+  </section>
+
+  <section class="bloc faq" aria-labelledby="titre-faq">
+    <h2 id="titre-faq" data-i18n="faq-titre">Questions fréquentes</h2>
+    <details>
+      <summary data-i18n="faq-qml-q">Comment convertir un style QGIS .qml en .lyrx ?</summary>
+      <p data-i18n-html="faq-qml-r">Déposez le .qml dans le cadre ci-dessus : vous obtenez un .lyrx à ajouter à une carte d'ArcGIS Pro. Un .qml ne contient que le style, sans la source de données : il faudra donc la reconnecter dans ArcGIS Pro. Un .qlr, lui, garde la source.</p>
+    </details>
+    <details>
+      <summary data-i18n="faq-lyrx-q">Comment ouvrir un .lyrx dans QGIS ?</summary>
+      <p data-i18n-html="faq-lyrx-r">Déposez le .lyrx ici : le .qlr produit s'ouvre en le glissant dans QGIS, avec sa symbologie, ses étiquettes et sa source. L'extension QGIS lyrx2qlr fait la même chose sans quitter QGIS.</p>
+    </details>
+    <details>
+      <summary data-i18n="faq-lyr-q">Et les fichiers .lyr ou .mxd d'ArcMap ?</summary>
+      <p data-i18n-html="faq-lyr-r">Ce sont des fichiers binaires fermés, que cette page ne sait pas lire. ArcGIS Pro, lui, les ouvre : ajoutez le .lyr à une carte (ou importez le .mxd), enregistrez la couche comme fichier de couche <b>.lyrx</b>, puis déposez-le ici.</p>
+    </details>
+    <details>
+      <summary data-i18n="faq-envoi-q">Mes fichiers sont-ils envoyés quelque part ?</summary>
+      <p data-i18n-html="faq-envoi-r">Non. Python tourne dans votre navigateur, et la conversion se fait dans cet onglet. Seul le bouton « Envoyer » de l'outil « Contribuer » transmet un fichier, nettoyé et après votre accord. Les mots de passe des bases de données ne sont jamais recopiés.</p>
+    </details>
+    <details>
+      <summary data-i18n="faq-prix-q">Est-ce gratuit ?</summary>
+      <p data-i18n-html="faq-prix-r">Oui : sans compte, sans installation, et le code est ouvert (licence GPL-3.0). Il n'y a pas de publicité.</p>
     </details>
   </section>
 
@@ -291,7 +327,7 @@
 </aside>
 
 <script src="https://cdn.jsdelivr.net/npm/pyodide@0.29.4/pyodide.js"></script>
-<script src="langue.js?v=83d1248a"></script>
+<script src="langue.js?v=fc67d3e8"></script>
 <script src="apparence.js?v=cb74db19"></script>
 <script src="schema.js?v=ff42c8fd"></script>
 <script src="nouveautes.js?v=ded720ff"></script>
