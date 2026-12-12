@@ -215,12 +215,20 @@ def _signature(geom: dict) -> Optional[dict]:
         ys = [float(p[1]) for p in sommets]
         largeur = max(xs) - min(xs)
         proportion = round((max(ys) - min(ys)) / largeur, 1) if largeur else None
-        return {"genre": "anneau", "sommets": len(sommets), "aligne": aligne, "proportion": proportion}
+        return {"genre": "anneau", "sommets": len(sommets), "aligne": aligne, "proportion": proportion,
+                "boite": _boite(sommets)}
     if "paths" in geom and geom["paths"]:
         chemins_ = geom["paths"]
         aligne = all(any(abs(float(c[0][i]) - float(c[-1][i])) < 1e-6 for i in (0, 1)) for c in chemins_)
-        return {"genre": "chemin", "sommets": len(chemins_), "aligne": aligne}
+        return {"genre": "chemin", "sommets": len(chemins_), "aligne": aligne, "points": len(chemins_[0]),
+                "boite": _boite([p for c in chemins_ for p in c])}
     return None
+
+
+def _boite(points: list) -> list:
+    """Boîte englobante arrondie au dixième : [xmin, ymin, xmax, ymax]."""
+    xs, ys = [float(p[0]) for p in points], [float(p[1]) for p in points]
+    return [round(min(xs), 1) + 0.0, round(min(ys), 1) + 0.0, round(max(xs), 1) + 0.0, round(max(ys), 1) + 0.0]
 
 
 def _lab_vers_rgb(L: float, a: float, b: float) -> tuple[float, float, float]:
@@ -541,8 +549,10 @@ def _qgis_vers_pivot(conv: Convertisseur, p: dict, lire: Lecteur, deja: dict, ou
     if t == "caractere":
         return ord(brut[0]) if brut else None
     if t == "forme":
-        # Nom de forme QGIS gardé tel quel ; une forme inconnue est signalée à l'écriture du .lyrx.
-        return str(brut) or None
+        # Nom de forme QGIS gardé tel quel (un ancien nom devient le nom actuel) ; une forme inconnue
+        # est signalée à l'écriture du .lyrx.
+        nom = str(brut)
+        return next((f["qgis"] for f in conv.cat.formes["formes"] if nom in f.get("qgis_alias", [])), nom) or None
     if t == "image":
         if not brut.startswith("base64:"):
             return brut

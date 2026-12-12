@@ -13,8 +13,10 @@ from typing import Optional
 from .rapport import Rapport
 
 
-def _proteger(texte: str, guillemets: str) -> tuple[str, list[str]]:
-    """Remplace chaque texte littéral par un repère \x00N\x00 ; renvoie le texte et la liste des littéraux."""
+def _proteger(texte: str, guillemets: str, barre: bool = False) -> tuple[str, list[str]]:
+    """Remplace chaque texte littéral par un repère \x00N\x00 ; renvoie le texte et la liste des littéraux.
+    barre : la barre oblique inverse échappe le caractère suivant (QGIS, Arcade, Python) ; la séquence
+    est gardée telle quelle dans le littéral."""
     litteraux: list[str] = []
     resultat = []
     i = 0
@@ -24,6 +26,10 @@ def _proteger(texte: str, guillemets: str) -> tuple[str, list[str]]:
             j = i + 1
             contenu = []
             while j < len(texte):
+                if barre and texte[j] == "\\" and j + 1 < len(texte):
+                    contenu.append(texte[j:j + 2])
+                    j += 2
+                    continue
                 if texte[j] == c:
                     if j + 1 < len(texte) and texte[j + 1] == c:  # guillemet doublé = échappé
                         contenu.append(c)
@@ -41,10 +47,22 @@ def _proteger(texte: str, guillemets: str) -> tuple[str, list[str]]:
     return "".join(resultat), litteraux
 
 
-def _restaurer(texte: str, litteraux: list[str], guillemet: str) -> str:
+def _restaurer(texte: str, litteraux: list[str], guillemet: str, barre: bool = False,
+               barre_sortie: bool = True) -> str:
+    """barre : les littéraux contiennent des séquences « \\x ». Elles restent telles quelles si la cible
+    comprend la barre oblique inverse (barre_sortie) ; sinon un guillemet échappé est écrit doublé."""
     def remettre(m: re.Match) -> str:
         contenu = litteraux[int(m.group(1))]
-        return guillemet + contenu.replace(guillemet, guillemet * 2) + guillemet
+        morceaux = re.split(r"(\\.)", contenu, flags=re.S) if barre else [contenu]
+        sortie = []
+        for i, x in enumerate(morceaux):
+            if i % 2 == 0:
+                sortie.append(x.replace(guillemet, guillemet * 2))
+            elif barre_sortie or x[1] not in "\"'":
+                sortie.append(x)
+            else:
+                sortie.append(x[1].replace(guillemet, guillemet * 2))
+        return guillemet + "".join(sortie) + guillemet
     return re.sub(r"\x00(\d+)\x00", remettre, texte)
 
 
@@ -67,10 +85,15 @@ class Traducteur:
             if m:
                 champ = next(g for g in m.groups() if g)
                 return '"' + champ.replace('"', '""') + '"'
-        protege, litteraux = _proteger(texte, regles.get("chaines", "\""))
+        barre = bool(regles.get("barre_oblique"))
+        protege, litteraux = _proteger(texte, regles.get("chaines", "\""), barre)
+        if regles.get("champ_litteral"):
+            # Nom de champ écrit comme un texte ($feature["nom"]) : il redevient un champ QGIS.
+            motif = re.escape(regles["champ_litteral"]).replace(re.escape("{litteral}"), "\x00(\\d+)\x00")
+            protege = re.sub(motif, lambda m: '"' + litteraux[int(m.group(1))].replace('"', '""') + '"', protege)
         for r in regles.get("regles", []):
             protege = re.sub(r["motif"], r["remplace"], protege)
-        resultat = _restaurer(protege, litteraux, "'").strip()
+        resultat = _restaurer(protege, litteraux, "'", barre).strip()
         douteux = [m for m in regles.get("a_verifier", []) if re.search(m, texte)]
         if douteux:
             self.rapport.avertir(ou, f"Expression {moteur} complexe, traduction à vérifier : {texte!r} → {resultat!r}.",
@@ -86,12 +109,14 @@ class Traducteur:
         if m and "champ_simple" in regles:
             champ = m.group(1).replace('""', '"')
             modele = regles["champ_simple"] if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", champ) else regles["champ_simple_special"]
-            return modele.format(champ=champ), cible
-        protege, litteraux = _proteger(expression, regles.get("chaines_qgis", "'"))
+            # un guillemet dans le nom est doublé, comme dans les autres textes écrits
+            return modele.format(champ=champ.replace('"', '""')), cible
+        protege, litteraux = _proteger(expression, regles.get("chaines_qgis", "'"), True)
         # les noms de champs QGIS entre guillemets doubles ne sont pas des textes : on les a laissés dans « protege »
         for r in regles.get("regles", []):
             protege = re.sub(r["motif"], r["remplace"], protege)
-        resultat = _restaurer(protege, litteraux, regles.get("chaine_sortie", "'")).strip()
+        resultat = _restaurer(protege, litteraux, regles.get("chaine_sortie", "'"), True,
+                              bool(regles.get("barre_oblique"))).strip()
         douteux = [m for m in regles.get("a_verifier", []) if re.search(m, expression)]
         if douteux:
             self.rapport.avertir(ou, f"Expression QGIS complexe, traduction en {cible} à vérifier : {expression!r} → {resultat!r}.",

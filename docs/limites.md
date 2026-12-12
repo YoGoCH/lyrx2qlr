@@ -44,6 +44,10 @@ Tout ce qui n'est pas converti est **écrit dans le rapport** de chaque fichier,
   met dans le rapport la raison donnée par Windows. Pour vérifier à la main, dans la console
   Python de QGIS : `'oracle' in QgsProviderRegistry.instance().providerList()`.
 - Les autres bases (SAP HANA, Db2, Teradata…) restent « à reconnecter ».
+- Une couche QGIS sur une **requête SQL** (`table=(SELECT …)`) reste « à reconnecter » dans
+  ArcGIS Pro : la refaire avec « Ajouter des données » > « Couche de requête ».
+- La colonne de géométrie, la clé et le système de coordonnées d'une table de base ne sont pas
+  écrits dans le .lyrx : ArcGIS Pro les retrouve lui-même.
 - **À vérifier au travail** (pas d'accès à une base Oracle sur le poste de développement) :
   l'ouverture réelle d'une couche Oracle convertie, dans les deux logiciels, et la demande du
   mot de passe par ArcGIS Pro.
@@ -86,6 +90,9 @@ requêtes de page, couches raster, couches de groupe avec effets.
   de symbole (« Level_0 », « Level_1 »…).
 - **« Aucun symbole »** de QGIS : ArcGIS Pro reçoit un symbole unique vide (rien n'est dessiné,
   les étiquettes restent), et inversement.
+- **Classe de valeurs masquée** dans QGIS (case décochée) : ArcGIS Pro ne sait pas masquer une
+  classe de valeurs ; elle reçoit un symbole vide (même dessin, annoncé). Une classe ouverte
+  (borne « inf ») reçoit le plus grand nombre qu'accepte ArcGIS Pro.
 - **Opacité propre à un symbole** (QGIS) : ArcGIS n'en a pas ; elle est reportée sur la
   transparence de chacune des couleurs du symbole.
 - **Rotation selon un champ** : la variable visuelle de rotation d'ArcGIS (axe Z, selon un champ

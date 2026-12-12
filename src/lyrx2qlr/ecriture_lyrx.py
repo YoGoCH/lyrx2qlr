@@ -147,18 +147,28 @@ class EcrivainLyrx:
         # classes de valeurs
         breaks = []
         precedent: Optional[float] = None
+        if any(abs(x) == float("inf") for k in rendu.classes for x in (k.min, k.max) if x is not None):
+            self.rapport.info(ou, "Classe ouverte (borne « inf » de QGIS) : borne écrite au plus grand nombre "
+                                  "qu'accepte ArcGIS Pro.")
         for k in rendu.classes:
             if precedent is not None and k.min is not None and abs(k.min - precedent) > 1e-9:
                 self.rapport.avertir(ou, f"Classe « {k.etiquette} » : ArcGIS ne connaît que des classes contiguës ; la borne basse {k.min:g} devient {precedent:g}.")
+            symbole = k.symbole
+            if not k.visible and symbole is not None:
+                # ArcGIS Pro ne sait pas masquer une classe de valeurs : un symbole vide garde le même dessin.
+                self.rapport.avertir(ou, f"Classe « {k.etiquette} » masquée dans QGIS : ArcGIS Pro ne sait pas masquer "
+                                         "une classe de valeurs, elle reçoit un symbole vide (même dessin).")
+                symbole = Symbole(symbole.genre, [])
             breaks.append({"type": "CIMClassBreak", "label": k.etiquette, "patch": "Default",
-                           "symbol": self.reference(k.symbole, geometrie, f"{ou} > classe « {k.etiquette} »"), "upperBound": k.max})
+                           "symbol": self.reference(symbole, geometrie, f"{ou} > classe « {k.etiquette} »"),
+                           "upperBound": _borne(k.max)})
             precedent = k.max
         methode, _ = self.conv.liste_depuis_pivot("methodes_classification", "lyrx", rendu.methode or "manuelle", ou)
         type_classes = self.cat.rendus.get("classe_type_lyrx", "GraduatedColor")
         # ArcGIS n'accepte un poids d'obstacle aux étiquettes que pour les symboles proportionnels (relecture du lot 2)
         r.update({"barrierWeight": "High" if type_classes == "GraduatedSymbol" else "None", "breaks": breaks, "classBreakType": type_classes,
                   "classificationMethod": methode or "Manual", "field": rendu.champs[0] if rendu.champs else "",
-                  "minimumBreak": rendu.classes[0].min if rendu.classes else 0,
+                  "minimumBreak": _borne(rendu.classes[0].min) if rendu.classes else 0,
                   "numberFormat": {"type": "CIMNumericFormat", "alignmentOption": "esriAlignRight", "alignmentWidth": 0,
                                    "roundingOption": "esriRoundNumberOfDecimals", "roundingValue": 6, "zeroPad": True},
                   "showInAscendingOrder": True, "heading": rendu.champs[0] if rendu.champs else "", "sampleSize": 10000,
@@ -243,3 +253,13 @@ class EcrivainLyrx:
         if k.filtre:
             lc["whereClause"], _ = self.conv.expr.depuis_qgis(k.filtre, "SQL", ou + " > filtre")
         return chemins.nettoyer_facultatifs(lc)
+
+
+BORNE_INFINIE = 1.7976931348623157e308  # plus grand nombre d'un .lyrx (JSON n'a pas d'infini)
+
+
+def _borne(x):
+    """Borne de classe : l'infini de QGIS devient le plus grand nombre possible."""
+    if x is not None and abs(x) == float("inf"):
+        return BORNE_INFINIE if x > 0 else -BORNE_INFINIE
+    return x

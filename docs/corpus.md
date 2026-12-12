@@ -22,11 +22,10 @@ Tout est dans `corpus/` :
 
 **Élargi le 4 décembre 2026 (v1.11.0)** par `corpus.py chercher` : 987 fichiers de plus, venus de
 365 dépôts GitHub publics (au plus 15 par dépôt). L'analyse compte maintenant 615 .lyrx et 672
-fichiers QGIS différents, 0 erreur interne. Les nouveaux fichiers font apparaître 9 allers-retours
-instables côté ArcGIS et 47 côté QGIS : formes de marqueurs QGIS sans équivalent (flèches,
-demi-carrés…), sources PostgreSQL en requête SQL, expressions Python d'étiquettes, valeurs
-numériques de catégories. C'est la prochaine liste de travail ; l'évolution est suivie dans
-[qualite.md](qualite.md). Le tableau détaillé ci-dessous date de la v1.2.0.
+fichiers QGIS différents, 0 erreur interne. Les nouveaux fichiers ont fait apparaître 9 allers-retours
+instables côté ArcGIS et 47 côté QGIS (formes de marqueurs QGIS, sources PostgreSQL en requête
+SQL, expressions, valeurs de catégories) : tous corrigés en v1.11.1 (0 dans chaque sens).
+L'évolution est suivie dans [qualite.md](qualite.md). Le tableau détaillé ci-dessous date de la v1.2.0.
 
 | Provenance | Fichiers | Licence |
 |---|---|---|

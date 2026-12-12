@@ -222,12 +222,26 @@ def _lire_base_qgis(cat: Catalogue, rapport: Rapport, entree: dict, datasource: 
         source.a_reconnecter = True
         rapport.avertir(ou + " > source", f"Adresse QGIS « {entree['qgis']['fournisseur']} » sans table : à reconnecter dans ArcGIS Pro.")
         return source, sql
+    requete = (table or "").strip()
+    if requete.startswith("(") or (schema or "").lstrip().startswith("("):
+        # Requête SQL à la place d'une table (« table=(SELECT …) ») : ArcGIS la lit en « couche de
+        # requête », que l'outil n'écrit pas encore.
+        requete = ((schema + ".") if schema else "") + requete
+        noms = re.findall(r"\bfrom\s+(?:\"?[\w$]+\"?\.)?\"?([\w$]+)", requete, re.I)
+        source.a_reconnecter = True
+        source.jeu = noms[0] if noms else "requete_sql"
+        rapport.avertir(ou + " > source", f"Requête SQL à la place d'une table ({' '.join(requete.split())[:80]}) : "
+                                          "à refaire dans ArcGIS Pro (« Ajouter des données » > « Couche de requête »).",
+                        "Écrire les couches de requête (CIMSqlQueryDataConnection) dans sources.py.")
+        return source, sql
     c: dict[str, str] = {}
     for cle_qgis, cle in b.get("cles_qgis", {}).items():
         if cles.get(cle_qgis):
             c[cle] = cles[cle_qgis]
     c.update({k: v for k, v in (("schema", schema), ("table", table), ("colonne_geometrie", geom)) if v})
-    c["authentification"] = "base" if c.get("utilisateur") else "systeme"
+    # « user='' » : authentification par la base sans utilisateur enregistré (ArcGIS le demandera).
+    utilisateur = next((q for q, n in b.get("cles_qgis", {}).items() if n == "utilisateur"), "user")
+    c["authentification"] = "base" if c.get("utilisateur") or utilisateur in cles else "systeme"
     source.connexion = c
     source.jeu = ".".join(x for x in (schema, table) if x)
     if cles.get("authcfg"):
@@ -257,6 +271,9 @@ def ecrire_lyrx(cat: Catalogue, rapport: Rapport, couche: Couche, ou: str) -> di
                 chaine[cle_arcgis] = inverse.get(c.get("authentification", "base"), "DBMS")
             elif c.get(cle):
                 chaine[cle_arcgis] = c[cle]
+        if any(c.get(k) for k in ("colonne_geometrie", "cle", "srid")):
+            rapport.info(ou + " > source", "Colonne de géométrie, clé et système de coordonnées de la table : non écrits "
+                                           "dans le .lyrx, ArcGIS Pro les retrouve lui-même.")
         if c.get("authentification") == "base":
             rapport.info(ou + " > source", f"Connexion gardée ({entree['pivot']}, « {serveur} », table « {s.jeu} ») ; "
                                            "le mot de passe n'est pas recopié : ArcGIS Pro le demandera.")
@@ -298,6 +315,8 @@ def _adresse_base(cat: Catalogue, rapport: Rapport, entree: dict, couche: Couche
     for cle_qgis, cle in b.get("cles_qgis", {}).items():
         if c.get(cle):
             morceaux.append(f"{cle_qgis}={_guillemets(c[cle])}" if cle_qgis in ("dbname", "user", "key") else f"{cle_qgis}={c[cle]}")
+        elif cle == "utilisateur" and c.get("authentification") == "base":
+            morceaux.append(f"{cle_qgis}=''")  # sans utilisateur enregistré : QGIS le demandera
     morceaux += [f"{k}={v}" for k, v in b.get("fixe_qgis", {}).items()]
     table = '"%s"' % c["table"].replace('"', '""')
     if c.get("schema"):

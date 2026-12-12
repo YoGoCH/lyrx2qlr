@@ -1,5 +1,31 @@
 # Journal des versions
 
+## v1.11.1 — 12 décembre 2026
+
+Les allers-retours instables trouvés dans le corpus élargi sont corrigés : 0 dans chaque sens
+(il y en avait 9 côté ArcGIS et 47 côté QGIS).
+
+- **Formes de marqueurs QGIS** en plus : flèche, pointe de flèche (pleine ou en trait), demi-cercle,
+  quart de cercle, demi-carré. Leurs géométries ont été relevées en faisant dessiner QGIS. Les
+  anciens noms « rectangle » et « regular_star » sont lus comme carré et étoile.
+- **Classe ouverte** de QGIS (borne « inf ») : écrite au plus grand nombre qu'accepte ArcGIS Pro
+  (elle était perdue), et relue comme ouverte.
+- **Classe de valeurs masquée** dans QGIS : ArcGIS Pro ne sait pas la masquer ; elle reçoit un
+  symbole vide (même dessin) et le rapport l'annonce (elle était dessinée sans le dire).
+- **Source PostgreSQL en requête SQL** (`table=(SELECT …)`) : annoncée « à reconnecter » dans
+  ArcGIS Pro (« Couche de requête »), au lieu d'un schéma et d'une table faux.
+- **Expressions** : un champ écrit `$feature["nom spécial"]` en Arcade redevient un champ QGIS ; les
+  guillemets échappés par une barre oblique inverse (`'l\'eau'`) sont compris.
+- Catégories : une valeur numérique d'un .lyrx est lue en texte ; un texte vide reste un texte vide
+  (il devenait la catégorie « autres valeurs » de QGIS) ; une virgule dans la dernière valeur d'une
+  catégorie sur plusieurs champs est gardée.
+- Divers : l'authentification « par la base » sans utilisateur enregistré est gardée ; des
+  étiquettes « activées » sans aucune règle ne le sont plus ; le libellé « autres valeurs » n'est
+  plus lu sans son symbole.
+- Vérifié : 543 tests ; corpus réel (615 .lyrx, 672 fichiers QGIS) sans erreur interne ni
+  aller-retour instable ; boucle d'entraînement (graine 13) sans écart silencieux ; fichiers
+  d'essai relus par ArcGIS Pro 3.7 sans rien effacer.
+
 ## v1.11.0 — 4 décembre 2026
 
 Six notions converties en plus, dans les deux sens, trouvées dans les fichiers réels du corpus.

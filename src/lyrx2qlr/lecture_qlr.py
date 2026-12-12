@@ -112,6 +112,8 @@ class LecteurQlr:
         lab = ml.find("labeling")
         if lab is not None:
             couche.etiquettes = self.lire_etiquettes(lab, couche.geometrie, ou + " > étiquettes")
+        # Étiquettes « activées » sans aucune classe (règles vides) : rien à afficher.
+        couche.etiquettes_actives = couche.etiquettes_actives and bool(couche.etiquettes)
         # QGIS écrit un réglage de diagramme même désactivé : seule une catégorie active compte.
         categories = ml.findall(".//DiagramCategory")
         if any(c.get("enabled", "1") != "0" for c in categories):
@@ -295,7 +297,7 @@ class LecteurQlr:
             rendu.champs = [m.group(1).replace('""', '"')]
         elif re.fullmatch(r"[^\s()\"'|+*/-]+", attr.strip()):
             rendu.champs = [attr.strip()]
-        else:
+        elif attr.strip():
             rendu.expression = attr
             self.rapport.info(ou, f"Classement sur une expression QGIS : {attr!r}.")
 
@@ -304,7 +306,9 @@ class LecteurQlr:
             return [None]
         if nb_champs > 1 and valeur is not None:
             # concat() de QGIS écrit une valeur vide pour un champ NULL : on la relit comme « pas de valeur ».
-            return [v if v != "" else None for v in valeur.split(self.cat.rendus.get("separateur_valeurs", ", "))]
+            # Un séparateur dans une valeur est rendu au dernier champ (souvent un libellé après un code).
+            morceaux = valeur.split(self.cat.rendus.get("separateur_valeurs", ", "), nb_champs - 1)
+            return [v if v != "" else None for v in morceaux]
         return [valeur]
 
     # -- symboles -------------------------------------------------------------

@@ -148,7 +148,8 @@ class EcrivainQlr:
                     cat_xml = ET.SubElement(conteneur, "category", symbol=str(i), label=k.etiquette,
                                             render="true" if k.visible else "false", uuid=_uuid(ou, str(i)))
                     valeurs = [self._valeur(v) for v in k.valeurs] or [""]
-                    if len(valeurs) == 1:
+                    # Un texte vide seul s'écrit en liste : « value="" » est la catégorie « autres valeurs » de QGIS.
+                    if len(valeurs) == 1 and k.valeurs != [[""]]:
                         self._poser_valeur(cat_xml, valeurs[0])
                     else:
                         for v in valeurs:
@@ -404,6 +405,8 @@ def _nombre(x, decimales: int = 6) -> str:
     if x is None:
         return "0"
     r = round(float(x), decimales)
+    if abs(r) == float("inf"):
+        return "inf" if r > 0 else "-inf"
     if r == int(r) and abs(r) < 1e15:
         return str(int(r))
     return repr(r)

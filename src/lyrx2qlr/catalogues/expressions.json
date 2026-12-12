@@ -4,7 +4,9 @@
     "Chaque règle est une expression régulière Python (« motif ») remplacée par « remplace ». Les règles s'appliquent dans l'ordre.",
     "Les textes entre guillemets sont protégés : les règles ne touchent pas l'intérieur des chaînes déjà converties.",
     "« simple_champ » : motif qui reconnaît une expression qui n'est qu'un nom de champ (groupe 1 = le champ).",
-    "« a_verifier » : motifs qui, s'ils restent après traduction, rendent l'expression douteuse (signalée dans le rapport)."
+    "« a_verifier » : motifs qui, s'ils restent après traduction, rendent l'expression douteuse (signalée dans le rapport).",
+    "« barre_oblique » : le langage échappe un caractère par une barre oblique inverse (\\' dans un texte) ; vrai aussi pour QGIS. Sinon, un guillemet échappé est écrit doublé.",
+    "« champ_litteral » : écriture d'un nom de champ sous forme de texte ({litteral}), par exemple $feature[\"nom\"] en Arcade ; il redevient un champ QGIS."
   ],
   "vers_qgis": {
     "VBScript": {
@@ -26,6 +28,7 @@
     },
     "Python": {
       "chaines": "\"'",
+      "barre_oblique": true,
       "simple_champ": "^\\s*\\[([^\\]]+)\\]\\s*$",
       "regles": [
         {"motif": "\\[([^\\]]+)\\]", "remplace": "\"\\1\""},
@@ -36,10 +39,11 @@
     },
     "Arcade": {
       "chaines": "\"'",
+      "barre_oblique": true,
       "simple_champ": "^\\s*\\$feature(?:\\.([A-Za-z_][A-Za-z0-9_]*)|\\[\"([^\"]+)\"\\]|\\['([^']+)'\\])\\s*$",
+      "champ_litteral": "$feature[{litteral}]",
       "regles": [
         {"motif": "\\$feature\\.([A-Za-z_][A-Za-z0-9_]*)", "remplace": "\"\\1\""},
-        {"motif": "\\$feature\\[\"([^\"]+)\"\\]", "remplace": "\"\\1\""},
         {"motif": "\\s*\\+\\s*", "remplace": " || "},
         {"motif": "\\bTextFormatting\\.NewLine\\b", "remplace": "'\\n'"},
         {"motif": "\\bUpper\\s*\\(", "remplace": "upper("},
@@ -61,9 +65,10 @@
     "_doc": "Les étiquettes sont écrites en Arcade, les filtres en SQL.",
     "Arcade": {
       "chaines_qgis": "'",
+      "barre_oblique": true,
       "regles": [
         {"motif": "\"([A-Za-z_][A-Za-z0-9_]*)\"", "remplace": "$feature.\\1"},
-        {"motif": "\"([^\"]+)\"", "remplace": "$feature[\"\\1\"]"},
+        {"motif": "\"((?:[^\"]|\"\")+)\"", "remplace": "$feature[\"\\1\"]"},
         {"motif": "\\s*\\|\\|\\s*", "remplace": " + "},
         {"motif": "\\bupper\\s*\\(", "remplace": "Upper("},
         {"motif": "\\blower\\s*\\(", "remplace": "Lower("},

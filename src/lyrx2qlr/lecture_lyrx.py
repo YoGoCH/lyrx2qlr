@@ -212,13 +212,16 @@ class LecteurLyrx:
                 for k in g.get("classes") or []:
                     valeurs = []
                     for uv in k.get("values") or []:
-                        valeurs.append([self.conv.liste_vers_pivot("valeurs_speciales", "lyrx", v, ou) for v in uv.get("fieldValues") or []])
+                        # Une valeur numérique (rare, ArcGIS écrit du texte) est lue en texte, comme dans QGIS.
+                        # Un texte vide reste un texte vide (« <Null> » est la valeur nulle d'ArcGIS).
+                        valeurs.append([self.conv.liste_vers_pivot("valeurs_speciales", "lyrx", _texte(v), ou, _texte(v))
+                                        for v in uv.get("fieldValues") or []])
                     rendu.classes.append(Classe(
                         symbole=self.lire_symbole(k.get("symbol"), f"{ou} > classe « {k.get('label', '')} »"),
                         etiquette=k.get("label") or "", valeurs=valeurs, visible=k.get("visible", True)))
             if r.get("useDefaultSymbol") and r.get("defaultSymbol"):
                 rendu.symbole_defaut = self.lire_symbole(r["defaultSymbol"], ou + " > autres valeurs")
-                rendu.etiquette_defaut = r.get("defaultLabel") or ""
+                rendu.etiquette_defaut = (r.get("defaultLabel") or "") if rendu.symbole_defaut else ""
         elif pivot == "classes":
             rendu.champs = [r["field"]] if r.get("field") else []
             if r.get("valueExpressionInfo"):
@@ -231,7 +234,8 @@ class LecteurLyrx:
                 if b.get("upperBound") is None:
                     self.rapport.perte(ou, f"Classe « {b.get('label', i + 1)} » sans borne supérieure : ignorée.")
                     continue
-                haut = float(b.get("upperBound"))
+                haut = _infini(float(b.get("upperBound")))
+                bas = None if bas is None else _infini(float(bas))
                 if bas is None:
                     bas = 0.0 if haut >= 0 else haut - abs(haut)
                     self.rapport.avertir(ou, f"Borne inférieure de la première classe absente du .lyrx : fixée à {bas:g}.",
@@ -242,7 +246,7 @@ class LecteurLyrx:
                 bas = haut
             if r.get("useDefaultSymbol") and r.get("defaultSymbol"):
                 rendu.symbole_defaut = self.lire_symbole(r["defaultSymbol"], ou + " > autres valeurs")
-                rendu.etiquette_defaut = r.get("defaultLabel") or ""
+                rendu.etiquette_defaut = (r.get("defaultLabel") or "") if rendu.symbole_defaut else ""
         return rendu
 
     # -- symboles ------------------------------------------------------------------
@@ -342,3 +346,13 @@ class LecteurLyrx:
         if ts.get("shadowColor") and ts.get("shadowOffsetX"):
             self.rapport.info(ou, "Ombre portée des étiquettes non convertie.")
         return ClasseEtiquette(nom=lc.get("name") or "", filtre=filtre, props=props)
+
+
+def _texte(v):
+    """Valeur de classe : un nombre devient du texte (les vrais/faux et l'absence restent tels quels)."""
+    return str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+
+def _infini(x: float) -> float:
+    """Le plus grand nombre possible (écrit pour une classe ouverte de QGIS) redevient l'infini."""
+    return x if abs(x) < 1e308 else (float("inf") if x > 0 else float("-inf"))

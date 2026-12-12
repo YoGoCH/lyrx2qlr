@@ -3,6 +3,7 @@ symboles, rendu « Aucun symbole », opacité d'un symbole, cadres d'étiquettes
 from __future__ import annotations
 
 import json
+import re
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -329,3 +330,125 @@ def test_symbole_vide_reenregistre_par_arcgis_reste_aucun_symbole(catalogue):
               "symbol": {"type": "CIMSymbolReference", "symbol": {"type": "CIMPolygonSymbol", "angleAlignment": "Map"}}}}
     doc = api.lire(json.dumps({"type": "CIMLayerDocument", "layerDefinitions": [couche]}).encode(), "x.lyrx", catalogue)
     assert doc.couches[0].rendu.type == "aucun" and doc.couches[0].geometrie == "surface"
+
+
+# --- formes de marqueur QGIS (flèche, demi-cercle…) ---------------------------------------------
+@pytest.mark.parametrize("forme", ["arrow", "filled_arrowhead", "arrowhead", "semi_circle", "quarter_circle",
+                                   "half_square", "square", "triangle", "star"])
+def test_formes_qgis_aller_retour_par_arcgis(catalogue, forme):
+    doc = _document_rotation(None)
+    doc.couches[0].rendu.classes[0].symbole.couches[0].props["forme"] = forme
+    relu = api.lire(api.ecrire(doc, ".lyrx", catalogue), "x.lyrx", catalogue)
+    assert relu.couches[0].rendu.classes[0].symbole.couches[0].props["forme"] == forme
+
+
+@pytest.mark.parametrize("ancien, actuel", [("rectangle", "square"), ("regular_star", "star")])
+def test_anciens_noms_de_formes_qgis(catalogue, ancien, actuel):
+    doc = _document_rotation(None)
+    doc.couches[0].rendu.classes[0].symbole.couches[0].props["forme"] = ancien
+    relu = api.lire(api.ecrire(doc, ".qlr", catalogue), "x.qlr", catalogue)
+    assert relu.couches[0].rendu.classes[0].symbole.couches[0].props["forme"] == actuel
+
+
+# --- allers-retours du corpus élargi (v1.11.1) --------------------------------------------------
+def _traducteur(catalogue):
+    from lyrx2qlr.expressions import Traducteur
+    return Traducteur(catalogue, Rapport())
+
+
+@pytest.mark.parametrize("expression", [
+    "'Ajout aujourd\\'hui' || \"nom\"",
+    '"ID_TRM_(N)" || \' m\'',
+    '"coalesce(""a"", ""b"")"',
+    "concat(\"a\", ' (', \"b\", ')')",
+])
+def test_expressions_qgis_stables_par_arcade(catalogue, expression):
+    t = _traducteur(catalogue)
+    arcade, _ = t.depuis_qgis(expression, "Arcade", "x")
+    retour = t.vers_qgis(arcade, "Arcade", "x")
+    assert re.sub(r"\s+", "", retour) == re.sub(r"\s+", "", expression)
+
+
+def test_champ_arcade_entre_crochets_redevient_un_champ(catalogue):
+    assert _traducteur(catalogue).vers_qgis('$feature["Nom (FR)"] + "!"', "Arcade", "x") == "\"Nom (FR)\" || '!'"
+
+
+def test_guillemet_echappe_vers_sql_est_double(catalogue):
+    sql, _ = _traducteur(catalogue).depuis_qgis("\"nom\" = 'l\\'eau'", "SQL", "x")
+    assert sql == "nom = 'l''eau'"
+
+
+def _qml_categories(valeurs, attr="type"):
+    cats = "".join(f'<category symbol="{i}" value="{v}" label="{v}" render="true" type="string"/>'
+                   for i, v in enumerate(valeurs))
+    syms = "".join(f'<symbol type="marker" name="{i}" alpha="1"><layer class="SimpleMarker">'
+                   f'<Option type="Map"><Option name="name" value="circle" type="QString"/></Option></layer></symbol>'
+                   for i in range(len(valeurs)))
+    return (f'<qgis><renderer-v2 type="categorizedSymbol" attr="{attr}"><categories>{cats}</categories>'
+            f'<symbols>{syms}</symbols></renderer-v2></qgis>').encode()
+
+
+def test_texte_vide_reste_texte_vide_par_arcgis(catalogue):
+    sym = Symbole("point", [CoucheSymbole("marqueur_simple", {"forme": "circle"})])
+    classes = [Classe(sym, "A", [["A"]]), Classe(sym, "vide", [[""]])]
+    doc = Document([Couche("c", "point", rendu=Rendu("categories", champs=["t"], classes=classes))])
+    relu = api.lire(api.ecrire(doc, ".lyrx", catalogue), "x.lyrx", catalogue)
+    assert [k.valeurs for k in relu.couches[0].rendu.classes] == [[["A"]], [[""]]]
+
+
+def test_valeur_numerique_lue_en_texte(catalogue):
+    lyrx = json.loads(api.ecrire(api.lire(_qml_categories(["1", "2"]), "x.qml", catalogue), ".lyrx", catalogue))
+    for g in lyrx["layerDefinitions"][0]["renderer"]["groups"]:
+        for k in g["classes"]:
+            for v in k["values"]:
+                v["fieldValues"] = [int(x) for x in v["fieldValues"]]
+    relu = api.lire(json.dumps(lyrx).encode(), "x.lyrx", catalogue)
+    assert [k.valeurs for k in relu.couches[0].rendu.classes] == [[["1"]], [["2"]]]
+
+
+def test_separateur_dans_la_derniere_valeur(catalogue):
+    classes = [Classe(Symbole("point", [CoucheSymbole("marqueur_simple", {"forme": "circle"})]), "R",
+                      [["1110", "RESIDENTIAL, HIGH DENSITY"]])]
+    doc = Document([Couche("c", "point", rendu=Rendu("categories", champs=["code", "nom"], classes=classes))])
+    relu = _stable(doc, catalogue, ".qlr")
+    assert relu.couches[0].rendu.classes[0].valeurs == [["1110", "RESIDENTIAL, HIGH DENSITY"]]
+
+
+def test_classe_ouverte_inf_par_arcgis(catalogue):
+    sym = Symbole("point", [CoucheSymbole("marqueur_simple", {"forme": "circle"})])
+    classes = [Classe(sym, "bas", min=0.0, max=5.0), Classe(sym, "haut", min=5.0, max=float("inf"))]
+    doc = Document([Couche("c", "point", rendu=Rendu("classes", champs=["v"], classes=classes))])
+    texte = api.ecrire(doc, ".lyrx", catalogue)
+    assert b"Infinity" not in texte
+    relu = api.lire(texte, "x.lyrx", catalogue)
+    assert [k.max for k in relu.couches[0].rendu.classes] == [5.0, float("inf")]
+    assert b'upper="inf"' in api.ecrire(relu, ".qlr", catalogue)
+
+
+def test_requete_sql_comme_table_a_reconnecter(catalogue):
+    qlr = ('<qlr><maplayers><maplayer type="vector" geometry="Point"><id>c1</id><layername>obs</layername>'
+           '<provider>postgres</provider><datasource>dbname=\'base\' host=serveur.exemple port=5432 key=\'id\' '
+           'table="( SELECT * FROM sig.observations )" (geom) sql=</datasource></maplayer></maplayers></qlr>')
+    rapport = Rapport()
+    doc = api.lire(qlr.encode(), "x.qlr", catalogue, rapport)
+    s = doc.couches[0].source
+    assert s.a_reconnecter and s.jeu == "observations"
+    assert any("Requête SQL" in e.message for e in rapport.entrees)
+
+
+def test_authentification_base_sans_utilisateur_gardee(catalogue):
+    from lyrx2qlr.modele import Source
+    src = Source(type="postgresql", jeu="public.routes",
+                 connexion={"hote": "serveur.exemple", "base": "geo", "schema": "public", "table": "routes",
+                            "authentification": "base"})
+    sym = Symbole("ligne", [CoucheSymbole("trait_uni", {"couleur": [0, 0, 0, 255], "largeur": 1.0})])
+    doc = Document([Couche("routes", "ligne", source=src, rendu=Rendu("unique", classes=[Classe(sym)]))])
+    relu = api.lire(api.ecrire(doc, ".qlr", catalogue), "x.qlr", catalogue)
+    assert relu.couches[0].source.connexion["authentification"] == "base"
+
+
+def test_etiquettes_activees_sans_regle(catalogue):
+    qml = (b'<qgis labelsEnabled="1"><renderer-v2 type="singleSymbol"><symbols><symbol type="marker" name="0">'
+           b'<layer class="SimpleMarker"/></symbol></symbols></renderer-v2>'
+           b'<labeling type="rule-based"><rules key="{x}"/></labeling></qgis>')
+    assert api.lire(qml, "x.qml", catalogue).couches[0].etiquettes_actives is False

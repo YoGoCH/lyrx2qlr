@@ -78,6 +78,14 @@ ECARTS_CONNUS = [
      "placement QGIS autour ou décalé du centroïde : pas d'équivalent ArcGIS (avertissement, lot 2)"),
     (r"sous_symbole\.couches\[\d+\]\.props\.decalage : -?[\d.]+ avant, -?[\d.]+ après",
      "décalage du trait d'une hachure ramené dans l'écartement : même dessin, QGIS n'affiche rien au-delà (info, lot 2)"),
+    (r"rendu\.classes\[\d+\]\.min : -?[\d.]+ avant, -?[\d.]+ après",
+     "classes non contiguës (ou décroissantes) : ArcGIS les rend contiguës (avertissement)"),
+    (r"rendu\.classes\[\d+\]\.(visible : False avant, True après|symbole\.couches : \d+ éléments avant, 0 après)",
+     "classe de valeurs masquée : ArcGIS Pro ne sait pas la masquer, elle reçoit un symbole vide (avertissement)"),
+    (r"props\.deplacement_[xy] : -?[\d.]+ avant, absent après",
+     "décalage du contour d'un remplissage simple QGIS : rendu au remplissage au retour (même dessin)"),
+    (r"source\.connexion\.(cle|colonne_geometrie|srid) : ",
+     "colonne de géométrie, clé, système d'une table de base : absents du .lyrx, ArcGIS les retrouve (info)"),
     (r"rendu\.(etiquette_defaut : '' avant|symbole_defaut : None avant)",
      "classe NULL sans « autres valeurs » : QGIS dessine aussi les valeurs non listées avec elle (avertissement, lot 2.1)"),
 ]
@@ -93,7 +101,9 @@ def _equivalent(ecart: str) -> bool:
             t = str(ast.literal_eval(t))  # les écarts écrivent les valeurs avec repr()
         except (ValueError, SyntaxError):
             return t
-        return re.sub(r"\s+", " ", re.sub(r'"([A-Za-z_][A-Za-z0-9_]*)"', r"\1", t)).strip()
+        t = re.sub(r'"([A-Za-z_][A-Za-z0-9_]*)"', r"\1", t)
+        # espaces hors des textes entre apostrophes : sans effet sur le résultat
+        return "".join(m if i % 2 else re.sub(r"\s+", "", m) for i, m in enumerate(re.split(r"('(?:[^']|'')*')", t)))
     return norme(m.group(1)) == norme(m.group(2))
 
 

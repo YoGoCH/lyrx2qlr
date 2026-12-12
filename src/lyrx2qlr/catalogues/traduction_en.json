@@ -17,6 +17,8 @@
     "Couche de symbole « {0} » sans équivalent ArcGIS Pro.": "Symbol layer “{0}” has no ArcGIS Pro equivalent.",
     "Ajouter la correspondance dans catalogues/symboles.json.": "Add the mapping in catalogues/symboles.json.",
     "Classe « {0} » : ArcGIS ne connaît que des classes contiguës ; la borne basse {1} devient {2}.": "Class “{0}”: ArcGIS only knows contiguous classes; the lower bound {1} becomes {2}.",
+    "Classe ouverte (borne « inf » de QGIS) : borne écrite au plus grand nombre qu'accepte ArcGIS Pro.": "Open class (QGIS “inf” bound): bound written as the largest number ArcGIS Pro accepts.",
+    "Classe « {0} » masquée dans QGIS : ArcGIS Pro ne sait pas masquer une classe de valeurs, elle reçoit un symbole vide (même dessin).": "Class “{0}” hidden in QGIS: ArcGIS Pro cannot hide a class of values, it gets an empty symbol (same drawing).",
     "Placement « {0} » sans équivalent ArcGIS Pro.": "Placement “{0}” has no ArcGIS Pro equivalent.",
 
     "Catégories sur {0} champs : QGIS classe sur l'expression concat({1}).": "Categories on {0} fields: QGIS classifies on the expression concat({1}).",
@@ -139,6 +141,9 @@
     "Ajouter le moteur dans catalogues/sources.json (« base »).": "Add the engine in catalogues/sources.json (“base”).",
     "Version de géodatabase « {0} » : QGIS lit la version par défaut.": "Geodatabase version “{0}”: QGIS reads the default version.",
     "Adresse QGIS « {0} » sans table : à reconnecter dans ArcGIS Pro.": "QGIS address “{0}” without a table: to be reconnected in ArcGIS Pro.",
+    "Requête SQL à la place d'une table ({0}) : à refaire dans ArcGIS Pro (« Ajouter des données » > « Couche de requête »).": "SQL query instead of a table ({0}): to be redone in ArcGIS Pro (“Add Data” > “Query Layer”).",
+    "Écrire les couches de requête (CIMSqlQueryDataConnection) dans sources.py.": "Write query layers (CIMSqlQueryDataConnection) in sources.py.",
+    "Colonne de géométrie, clé et système de coordonnées de la table : non écrits dans le .lyrx, ArcGIS Pro les retrouve lui-même.": "Geometry column, key and coordinate system of the table: not written in the .lyrx, ArcGIS Pro finds them itself.",
     "Configuration d'authentification QGIS (« authcfg ») propre à ce poste : ArcGIS demandera l'utilisateur et le mot de passe.": "QGIS authentication configuration (“authcfg”) specific to this computer: ArcGIS will ask for the user and the password.",
     "Source de données à reconnecter dans ArcGIS Pro (« Définir la source de données »). Jeu : « {0} ».": "Data source to be reconnected in ArcGIS Pro (“Set Data Source”). Dataset: “{0}”.",
     "Source de données à reconnecter dans QGIS (clic droit sur la couche, « Changer la source de données… »). Jeu : « {0} ».": "Data source to be reconnected in QGIS (right-click the layer, “Change Data Source…”). Dataset: “{0}”.",

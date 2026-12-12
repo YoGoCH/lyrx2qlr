@@ -2,6 +2,17 @@
   "_doc": "Nouveautés affichées sur la page. Textes écrits à la main (la plus récente en tête) ; « ajouts » est calculé par outils/nouveautes.py.",
   "versions": [
     {
+      "version": "1.11.1",
+      "date": "2026-12-12",
+      "fr": "Flèches, demi-cercles et demi-carrés de QGIS, classes ouvertes ou masquées, sources en requête SQL : tous les allers-retours des fichiers réels sont maintenant stables.",
+      "en": "QGIS arrows, half circles and half squares, open or hidden classes, SQL query sources: all round trips of real-world files are now stable.",
+      "ajouts": {
+        "modele": 0,
+        "catalogues": 29,
+        "regles": 7
+      }
+    },
+    {
       "version": "1.11.0",
       "date": "2026-12-04",
       "fr": "Six notions converties en plus : niveaux de symboles, « Aucun symbole », opacité d'un symbole, rotation selon un champ, cadres d'étiquettes, retrait des marqueurs aux extrémités.",
