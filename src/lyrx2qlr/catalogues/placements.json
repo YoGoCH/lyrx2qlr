@@ -3,7 +3,8 @@
     "Placement des marqueurs (où dessiner un symbole ponctuel dans une ligne ou une surface).",
     "Dans ArcGIS Pro, le placement est une propriété du marqueur (markerPlacement).",
     "Dans QGIS, c'est une couche « enveloppe » (ex. PointPatternFill) qui contient un sous-symbole ponctuel.",
-    "Propriétés : même syntaxe que symboles.json, les chemins lyrx sont relatifs à l'objet markerPlacement."
+    "Propriétés : même syntaxe que symboles.json, les chemins lyrx sont relatifs à l'objet markerPlacement.",
+    "« qgis_symbole_entier » : position calculée sur la géométrie entière (centre, sommets, extrémités, milieu). ArcGIS le fait toujours ; QGIS, par défaut, découpe d'abord la géométrie à l'emprise de la carte (« Découper les entités à l'emprise du canevas »), et le marqueur suit la partie visible. Vers QGIS, le symbole est donc écrit sans ce découpage ; depuis QGIS, l'écart est signalé."
   ],
   "placements": [
     {
@@ -36,10 +37,13 @@
     },
     {
       "pivot": "centre_surface",
+      "qgis_symbole_entier": true,
       "lyrx": {"type": "CIMMarkerPlacementPolygonCenter", "modele": {"type": "CIMMarkerPlacementPolygonCenter", "method": "OnPolygon"}},
-      "qgis": {"classe": "CentroidFill", "fixe": {"point_on_all_parts": "1"}},
+      "qgis": {"classe": "CentroidFill"},
+      "_doc": "chaque_partie : QGIS « Dessiner un point sur chaque partie » = ArcGIS placePerPart. Décoché, QGIS ne garde que la plus grande partie, ArcGIS prend le centre de l'ensemble des parties (voir docs/limites.md).",
       "proprietes": [
-        {"nom": "dans_la_surface", "type": "liste", "liste": "centre_surface", "lyrx": "method", "qgis": "point_on_surface", "defaut": "centre_dans"}
+        {"nom": "dans_la_surface", "type": "liste", "liste": "centre_surface", "lyrx": "method", "qgis": "point_on_surface", "defaut": "centre_dans"},
+        {"nom": "chaque_partie", "type": "booleen", "lyrx": "placePerPart", "qgis": "point_on_all_parts", "defaut": true}
       ]
     },
     {
@@ -61,6 +65,7 @@
     },
     {
       "pivot": "sommets",
+      "qgis_symbole_entier": true,
       "lyrx": {"type": "CIMMarkerPlacementOnVertices", "modele": {"type": "CIMMarkerPlacementOnVertices", "angleToLine": true, "placeOnControlPoints": false, "placeOnEndPoints": true, "placeOnRegularVertices": true}},
       "qgis": {"classe": "MarkerLine", "si_ou": [{"placements": "Vertex"}, {"placements": null, "placement": "vertex"}], "fixe": {"placement": "vertex", "placements": "Vertex"}},
       "proprietes": [
@@ -70,6 +75,7 @@
     },
     {
       "pivot": "extremites",
+      "qgis_symbole_entier": true,
       "lyrx": {"type": "CIMMarkerPlacementAtExtremities", "modele": {"type": "CIMMarkerPlacementAtExtremities", "angleToLine": true}},
       "qgis": {"classe": "MarkerLine", "si_ou": [{"placements": ["FirstVertex", "LastVertex", "FirstVertex|LastVertex", "LastVertex|FirstVertex"]}, {"placements": null, "placement": ["firstvertex", "lastvertex"]}]},
       "proprietes": [
@@ -81,6 +87,7 @@
     },
     {
       "pivot": "milieu_ligne",
+      "qgis_symbole_entier": true,
       "lyrx": {"type": "CIMMarkerPlacementAtRatioPositions", "si": {"positionArray": "[0.5]"}, "modele": {"type": "CIMMarkerPlacementAtRatioPositions", "angleToLine": true, "positionArray": [0.5]}},
       "qgis": {"classe": "MarkerLine", "si_ou": [{"placements": "CentralPoint"}, {"placements": null, "placement": "centralpoint"}], "fixe": {"placement": "centralpoint", "placements": "CentralPoint"}},
       "proprietes": [
@@ -91,6 +98,7 @@
     {
       "_doc": "Lecture seule : marqueurs ArcGIS « aux positions relatives » 0 et/ou 1 = aux extrémités. Écrits ensuite comme « extremites ». Le retrait depuis le début et la fin (beginPosition, endPosition) devient le « Décalage le long de la ligne » de QGIS, qui rentre les deux marqueurs de la même distance.",
       "pivot": "extremites",
+      "qgis_symbole_entier": true,
       "lyrx": {"type": "CIMMarkerPlacementAtRatioPositions", "si": {"positionArray": ["[0, 1]", "[1, 0]", "[0]", "[1]"]}},
       "qgis": {"classe": "MarkerLine", "si_ou": [{"placements": ["FirstVertex", "LastVertex", "FirstVertex|LastVertex", "LastVertex|FirstVertex"]}, {"placements": null, "placement": ["firstvertex", "lastvertex"]}]},
       "proprietes": [

@@ -20,7 +20,10 @@ allers-retours instables du corpus élargi (9 et 47) sont corrigés en v1.11.1. 
 de règles QGIS quelconques (première perte du corpus, 92 fichiers) deviennent des valeurs uniques sur
 une expression Arcade When(). En v1.13.0, les propriétés « définies par les données » (taille,
 épaisseur, couleur par rampe ; cercles proportionnels) deviennent des propriétés de symbole ArcGIS
-reliées à une expression Arcade, et inversement. Suite possible : le décalage, et les expressions
+reliées à une expression Arcade, et inversement. En v1.13.1, après qu'un fichier a cassé en
+dézoomant au canton, chaque validation se fait **à plusieurs échelles, du 1:500 au canton entier**
+(`ECHELLES=defaut`, voir [lot2.md](lot2.md)), et quatre écarts liés à l'échelle sont corrigés
+(échelle de référence, ordre des classes dans un niveau de symboles, marqueur sur chaque partie, découpage à l'emprise), plus le décalage absent de l'effet « Déplacer » d'ArcGIS (1 pt, pas 0). Suite possible : le décalage, et les expressions
 QGIS avec `@map_scale` ou `if(…)` (à ajouter à syntaxe.py).
 
 Ordre conseillé : **3 et 4** tout de suite (aucune dépendance), **2** juste après, **1** en

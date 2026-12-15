@@ -65,8 +65,10 @@ def histogramme(img: Image.Image) -> dict:
     return {"blanc": round(float(blanc), 4), "noir": round(float(noir), 4), "dessine": round(float(1 - blanc), 4), "fond": fond}
 
 
-def douteuse(h: dict) -> str | None:
-    if min(h["fond"]) < BLANC:
+def douteuse(h: dict, echelle: bool = False) -> str | None:
+    """Image à écarter du jugement. Essai à plusieurs échelles (`<nom>@<échelle>`) : au 1:500, la vue
+    tombe souvent en plein dans une surface, un fond coloré y est normal."""
+    if min(h["fond"]) < BLANC and not echelle:
         return f"fond {h['fond']} au lieu de blanc"
     if h["dessine"] < 0.0005:
         return "image presque vide"
@@ -212,7 +214,7 @@ def main() -> int:
                            "detail": f"image illisible : {erreur}"[:200], "rapport": rapport})
             continue
         ha, hb = histogramme(a), histogramme(b)
-        doute = douteuse(ha) or douteuse(hb)
+        doute = douteuse(ha, "@" in nom) or douteuse(hb, "@" in nom)
         part, diff = comparer(a, b)
         part_z, diff_z = comparer(*zoom, reduction=8) if zoom else (part, diff)
         # couleurs jugées sur la vue rapprochée : en vue d'ensemble, les motifs fins se mêlent au fond

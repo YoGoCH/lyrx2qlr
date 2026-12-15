@@ -2,6 +2,17 @@
   "_doc": "Nouveautés affichées sur la page. Textes écrits à la main (la plus récente en tête) ; « ajouts » est calculé par outils/nouveautes.py.",
   "versions": [
     {
+      "version": "1.13.1",
+      "date": "2026-12-15",
+      "fr": "Essayé du 1:500 au canton entier : les symboles d'une couche QGIS ne rétrécissent plus en dézoomant sur une carte ArcGIS Pro qui a une échelle de référence.",
+      "en": "Tested from 1:500 to a whole canton: symbols of a QGIS layer no longer shrink when zooming out of an ArcGIS Pro map that has a reference scale.",
+      "ajouts": {
+        "modele": 3,
+        "catalogues": 17,
+        "regles": 1
+      }
+    },
+    {
       "version": "1.13.0",
       "date": "2026-12-15",
       "fr": "Tailles, épaisseurs et couleurs calculées selon un champ (cercles proportionnels, rampes de couleurs) passent de QGIS à ArcGIS Pro et retour.",

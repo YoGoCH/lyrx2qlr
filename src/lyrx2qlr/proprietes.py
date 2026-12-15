@@ -296,6 +296,9 @@ def lire_lyrx(conv: Convertisseur, proprietes: list[dict], objet: dict, ou: str,
             brut = None
         if isinstance(brut, str) and brut in ("NaN", "Infinity", "-Infinity"):
             brut = None  # ArcGIS écrit parfois « NaN » (en texte) pour une valeur non définie
+        if brut is None and p.get("lyrx_absent_vaut") is not None and "." in chemin and \
+                isinstance(chemins.lire(objet, chemin.rsplit(".", 1)[0]), dict):
+            brut = p["lyrx_absent_vaut"]  # ArcGIS remplit la clé absente (mesuré, voir symboles.json)
         if brut is None and p["type"] == "booleen":
             # ArcGIS n'écrit pas les valeurs fausses dans le .lyrx : un vrai/faux absent vaut « faux ».
             brut = p.get("defaut_lyrx", False)
@@ -465,6 +468,14 @@ def ecrire_lyrx(conv: Convertisseur, proprietes: list[dict], props: dict, objet:
         else:
             brut = valeur
         chemins.ecrire(objet, p["lyrx"], brut)
+    for p in proprietes:
+        # Clé qu'ArcGIS remplit d'une valeur non nulle quand elle manque (« lyrx_absent_vaut ») : un zéro
+        # doit être écrit dès que l'objet qui la contient existe (ex. effet « Déplacer » sur un seul axe).
+        if p.get("lyrx_absent_vaut") is not None and _applicable(p, geometrie) and "." in p["lyrx"]:
+            contenant, cle = p["lyrx"].rsplit(".", 1)
+            o = chemins.lire(objet, contenant)
+            if isinstance(o, dict) and cle not in o:
+                o[cle] = 0
 
 
 def lire_qgis(conv: Convertisseur, proprietes: list[dict], lecteur: Lecteur, ou: str,

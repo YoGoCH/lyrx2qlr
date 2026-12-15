@@ -32,6 +32,8 @@ from lyrx2qlr.rapport import Rapport  # noqa: E402
 
 import arcpy  # noqa: E402
 
+import echelles  # noqa: E402  (même dossier)
+
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # noms de fichiers en hébreu, etc.
 
 PROJET_VIDE = Path(r"C:\Program Files\ArcGIS\Pro\Resources\ArcToolBox\Services\routingservices\data\Blank.aprx")
@@ -154,7 +156,8 @@ def zone_dense(png: Path, e: dict) -> dict:
     return {"xmin": mx - l / 2, "ymin": my - h / 2, "xmax": mx + l / 2, "ymax": my + h / 2}
 
 
-def dessiner(lyrx: Path, png: Path, projet: Path, emprise: dict | None, plan: dict | None = None) -> tuple[str, dict]:
+def dessiner(lyrx: Path, png: Path, projet: Path, emprise: dict | None, plan: dict | None = None,
+             liste_echelles: tuple[int, ...] = ()) -> tuple[str, dict]:
     aprx = arcpy.mp.ArcGISProject(str(projet))
     for m in aprx.listMaps():
         aprx.deleteItem(m)
@@ -164,12 +167,14 @@ def dessiner(lyrx: Path, png: Path, projet: Path, emprise: dict | None, plan: di
     couches = carte.addLayer(arcpy.mp.LayerFile(str(lyrx)))
     couches = [y for x in couches for y in ([x] + (x.listLayers() if x.isGroupLayer else []))]
     c = next((x for x in couches if x.isFeatureLayer), couches[0])
+    seuils = []
     for x in couches:
         if x.supports("VISIBLE"):
             x.visible = True
         if x.isFeatureLayer and x.supports("SHOWLABELS"):
             x.showLabels = False
         if x.supports("MINTHRESHOLD"):
+            seuils.append((x, x.minThreshold, x.maxThreshold))
             x.minThreshold = 0
             x.maxThreshold = 0
     if emprise is None and plan:
@@ -201,7 +206,34 @@ def dessiner(lyrx: Path, png: Path, projet: Path, emprise: dict | None, plan: di
     vue.camera.setExtent(arcpy.Extent(z["xmin"], z["ymin"], z["xmax"], z["ymax"]))
     vue.exportToPNG(str(png.with_suffix(".zoom.png")), emprise["largeur"], emprise["hauteur"], emprise["dpi"])
     rendu = type(c.symbology.renderer).__name__ if hasattr(c.symbology, "renderer") else "?"
+    role = png.name.split(".")[-2]
+    if liste_echelles or role == "apres":
+        for x, mini, maxi in seuils:  # à ces échelles, les seuils de visibilité comptent
+            x.minThreshold, x.maxThreshold = mini, maxi
+        dessiner_echelles(vue, c, png, role, emprise, liste_echelles)
     return rendu, emprise
+
+
+def dessiner_echelles(vue, c, png: Path, role: str, emprise: dict, liste_echelles: tuple[int, ...]) -> None:
+    """Essai à plusieurs échelles (voir echelles.py)."""
+    sortie, nom = png.parent, png.name[: -len(f".{role}.png")]
+    if role == "avant":
+        d = arcpy.Describe(c.dataSource)
+        b = d.extent
+        a_faire = [(s, echelles.emprise(s, emprise, (b.XMin, b.YMin, b.XMax, b.YMax),
+                                        d.spatialReference.type == "Geographic")) for s in liste_echelles]
+    else:
+        a_faire = echelles.emprises_notees(sortie, nom)
+    for s, es in a_faire:
+        n = echelles.nom_echelle(nom, s)
+        try:
+            vue.camera.setExtent(arcpy.Extent(es["xmin"], es["ymin"], es["xmax"], es["ymax"]))
+            vue.exportToPNG(str(sortie / f"{n}.{role}.png"), es["largeur"], es["hauteur"], es["dpi"])
+        except Exception as ex:  # noqa: BLE001
+            (sortie / f"{n}.{role}.erreur.txt").write_text(str(ex), encoding="utf-8")
+            continue
+        es[f"logiciel_{role}"] = "ArcGIS Pro"
+        (sortie / f"{n}.emprise.json").write_text(json.dumps(es, indent=1), encoding="utf-8")
 
 
 def main() -> int:
@@ -210,6 +242,7 @@ def main() -> int:
     a.add_argument("--role", choices=("avant", "apres"), required=True)
     a.add_argument("--donnees", required=True)
     a.add_argument("--sortie", required=True)
+    a.add_argument("--echelles", help="essai à plusieurs échelles : « defaut » (1:500 → 1:500 000) ou « 500,5000,… »")
     args = a.parse_args()
     donnees, sortie = Path(args.donnees).resolve(), Path(args.sortie).resolve()
     (sortie / "lyrx").mkdir(parents=True, exist_ok=True)
@@ -233,7 +266,8 @@ def main() -> int:
                     emprise = None
                     lyrx = Path(tmp) / f"{nom}.lyrx"
                     rebrancher(f, donnees, lyrx, plan)
-                rendu, emprise = dessiner(lyrx, sortie / f"{nom}.{args.role}.png", projet, emprise, plan)
+                rendu, emprise = dessiner(lyrx, sortie / f"{nom}.{args.role}.png", projet, emprise, plan,
+                                          echelles.lire(args.echelles))
                 emprise[f"logiciel_{args.role}"], emprise[f"rendu_{args.role}"] = "ArcGIS Pro", rendu
                 fichier_emprise.write_text(json.dumps(emprise, indent=1), encoding="utf-8")
                 print(f"{f.name} : rendu {rendu}", flush=True)

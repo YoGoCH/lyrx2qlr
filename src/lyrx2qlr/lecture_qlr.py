@@ -83,6 +83,14 @@ class LecteurQlr:
             maxi = float(ml.get("maxScale") or 0)
             couche.echelle_min = mini if 0 < mini < 1e8 else None
             couche.echelle_max = maxi if maxi > 0 else None
+        r = ml.find("renderer-v2")
+        for brut in ((r.get("referencescale") if r is not None else None), ml.get("symbologyReferenceScale")):
+            try:
+                if brut is not None and float(brut) > 0:
+                    couche.echelle_symboles = float(brut)
+                    break
+            except ValueError:
+                pass
         try:
             couche.opacite = float(ml.findtext("layerOpacity") or 1)
         except ValueError:
@@ -439,6 +447,10 @@ class LecteurQlr:
                 pprops, utilisees = lire_qgis(self.conv, placement_entree.get("proprietes", []), props.get, ou_c)
                 self._non_utilisees(classe, props, utilisees, ou_c)
                 placement = Placement(type=placement_entree["pivot"], props=pprops)
+                if placement_entree.get("qgis_symbole_entier") and s.get("clip_to_extent", "1") != "0":
+                    self.rapport.info(ou_c, "QGIS place ce marqueur sur la partie visible de la géométrie (« Découper les entités "
+                                            "à l'emprise du canevas ») ; ArcGIS Pro, sur la géométrie entière : en zoomant, "
+                                            "la position peut différer.")
                 sous = self.lire_symbole(couche.find("symbol"), ou_c + " > marqueur")
                 for cs in (sous.couches if sous else []):
                     cs.placement = placement

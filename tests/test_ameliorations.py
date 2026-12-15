@@ -53,10 +53,12 @@ def test_niveaux_vers_arcgis(catalogue):
     couche = lyrx["layerDefinitions"][0]
     dessin = couche["symbolLayerDrawing"]
     assert dessin["useSymbolLayerDrawing"] is True
-    # ArcGIS : le niveau dessiné au-dessus en premier
-    assert [i["symbolLayerName"] for i in dessin["symbolLayers"]] == ["Level_2", "Level_1", "Level_0"]
+    # ArcGIS : le niveau dessiné au-dessus en premier ; dans un niveau, la dernière classe au-dessus (comme QGIS)
+    assert [i["symbolLayerName"] for i in dessin["symbolLayers"]] == [
+        "Level_2_classe_2", "Level_2_classe_1", "Level_1_classe_2", "Level_0_classe_1"]
     classe_a = couche["renderer"]["groups"][0]["classes"][0]["symbol"]["symbol"]["symbolLayers"]
-    assert [(sl["type"], sl["name"]) for sl in classe_a] == [("CIMSolidStroke", "Level_2"), ("CIMSolidFill", "Level_0")]
+    assert [(sl["type"], sl["name"]) for sl in classe_a] == [("CIMSolidStroke", "Level_2_classe_1"),
+                                                             ("CIMSolidFill", "Level_0_classe_1")]
 
 
 def test_niveaux_vers_qgis(catalogue):
@@ -631,3 +633,76 @@ def test_epaisseur_nulle_d_arcgis_reste_invisible_dans_qgis(catalogue):
     rendu = relu.couches[0].rendu
     symbole = rendu.symbole_defaut or rendu.classes[0].symbole
     assert symbole.couches[0].props["largeur"] == 0
+
+
+# -- essai à plusieurs échelles (v1.13.1) : ce qui casse en dézoomant ------------------------------
+
+def _cercle_au_centre(chaque_partie=None):
+    marqueur = CoucheSymbole("marqueur_simple", {"couleur": [236, 64, 122, 255], "taille": 6.0},
+                             placement=Placement("centre_surface", {} if chaque_partie is None else {"chaque_partie": chaque_partie}))
+    return Document(couches=[Couche(nom="A", geometrie="surface", rendu=Rendu(type="unique", symbole_defaut=Symbole(
+        genre="surface", couches=[marqueur])))])
+
+
+def test_sans_echelle_de_reference_qgis_arcgis_ne_reduit_pas_les_symboles(catalogue):
+    """QGIS sans « échelle de référence » : symboles de taille fixe. ArcGIS doit ignorer celle de la carte
+    (scaleSymbols faux), sinon les cercles rétrécissent en dézoomant (cas « Évolution de la population »)."""
+    doc = _cercle_au_centre()
+    j = json.loads(api.ecrire(doc, ".lyrx", catalogue))
+    assert j["layerDefinitions"][0]["scaleSymbols"] is False
+
+
+def test_echelle_de_reference_qgis(catalogue):
+    doc = _cercle_au_centre()
+    doc.couches[0].echelle_symboles = 25000
+    rapport = Rapport(fichier="x")
+    j = json.loads(api.ecrire(doc, ".lyrx", catalogue, rapport))
+    assert j["layerDefinitions"][0]["scaleSymbols"] is True
+    assert any("1:25 000" in m.message for m in rapport.entrees)
+    texte = api.ecrire(doc, ".qlr", catalogue).decode()
+    assert 'symbologyReferenceScale="25000"' in texte and 'referencescale="25000"' in texte
+    assert _stable(doc, catalogue, ".qlr").couches[0].echelle_symboles == 25000
+
+
+@pytest.mark.parametrize("chaque_partie", [True, False])
+def test_un_point_sur_chaque_partie(catalogue, chaque_partie):
+    doc = _cercle_au_centre(chaque_partie)
+    texte = api.ecrire(doc, ".qlr", catalogue).decode()
+    assert f'name="point_on_all_parts" value="{int(chaque_partie)}"' in texte
+    j = api.ecrire(doc, ".lyrx", catalogue).decode()
+    assert ('"placePerPart": true' in j) == chaque_partie
+    for ext in (".qlr", ".lyrx"):
+        rendu = _stable(doc, catalogue, ext).couches[0].rendu
+        symbole = rendu.symbole_defaut or rendu.classes[0].symbole
+        assert symbole.couches[0].placement.props["chaque_partie"] is chaque_partie
+
+
+def test_marqueur_au_centre_sur_la_geometrie_entiere(catalogue):
+    """ArcGIS place le marqueur au centre de la surface entière ; QGIS, par défaut, au centre de sa partie
+    visible (il découpe à l'emprise) : vers QGIS, le symbole est écrit sans découpage."""
+    texte = api.ecrire(_cercle_au_centre(), ".qlr", catalogue).decode()
+    assert re.search(r'<symbol[^>]*type="fill"[^>]*clip_to_extent="0"', texte)
+    rapport = Rapport(fichier="x")
+    api.lire(texte.replace('clip_to_extent="0"', 'clip_to_extent="1"').encode(), "x.qlr", catalogue, rapport)
+    assert any("partie visible" in m.message for m in rapport.entrees)
+    rapport = Rapport(fichier="x")
+    api.lire(texte.encode(), "x.qlr", catalogue, rapport)
+    assert not any("partie visible" in m.message for m in rapport.entrees)
+
+
+def test_effet_deplacer_ecrit_toujours_ses_deux_decalages(catalogue):
+    """ArcGIS Pro remplit un décalage absent de l'effet « Déplacer » avec 1 (x) ou -1 (y), mesuré en
+    v1.13.1 : un contour décalé seulement en hauteur était aussi décalé d'un point vers la droite."""
+    trait = CoucheSymbole("trait_uni", {"couleur": [213, 213, 213, 255], "largeur": 0.74, "deplacement_y": 0.57})
+    doc = Document(couches=[Couche(nom="A", geometrie="surface", rendu=Rendu(type="unique", symbole_defaut=Symbole(
+        genre="surface", couches=[trait])))])
+    texte = api.ecrire(doc, ".lyrx", catalogue).decode()
+    m = re.search(r'\{[^{}]*"CIMGeometricEffectMove"[^{}]*\}', texte)
+    effet = json.loads(m.group(0))
+    assert effet["offsetX"] == 0 and effet["offsetY"] == 0.57
+    sans_x = re.sub(r',\s*"offsetX": 0\b|"offsetX": 0,\s*', "", texte)
+    assert '"offsetX"' not in sans_x
+    relu = api.lire(sans_x.encode(), "x.lyrx", catalogue)
+    rendu = relu.couches[0].rendu
+    symbole = rendu.symbole_defaut or rendu.classes[0].symbole
+    assert symbole.couches[0].props.get("deplacement_x") == 1

@@ -29,9 +29,13 @@ def _attenuer_couleurs(objet, opacite: float) -> None:
             _attenuer_couleurs(v, opacite)
 
 
-def _nom_niveau(niveau: int) -> str:
-    """Nom d'une couche de symbole ArcGIS pour le dessin par niveaux (ArcGIS écrit « Level_0 »…)."""
-    return f"Level_{niveau}"
+def _nom_niveau(niveau: int, classe: int) -> str:
+    """Nom d'une couche de symbole ArcGIS pour le dessin par niveaux (ArcGIS écrit « Level_0 »…).
+
+    Un nom par niveau ET par classe : dans un même niveau, QGIS dessine classe par classe (la dernière
+    au-dessus), alors qu'ArcGIS dessine ensemble, dans l'ordre des entités, toutes les couches qui
+    portent le même nom (mesuré en v1.13.1 : tronçons de rives au 1:500 000, couleurs mêlées)."""
+    return f"Level_{niveau}_classe_{classe}"
 
 
 class EcrivainLyrx:
@@ -39,7 +43,8 @@ class EcrivainLyrx:
         self.cat = catalogue
         self.rapport = rapport
         self.conv = Convertisseur(catalogue, rapport)
-        self._niveaux: Optional[set[int]] = None  # niveaux de dessin rencontrés (couche dessinée par niveaux)
+        self._niveaux: Optional[set[tuple[int, int]]] = None  # (niveau, classe) rencontrés (dessin par niveaux)
+        self._classe = 0  # rang du symbole de classe en cours d'écriture
         self._profondeur = 0  # 0 : symbole d'une classe ; 1 et plus : sous-symbole
         self._remplacements: Optional[list] = None  # « primitiveOverrides » du symbole en cours d'écriture
 
@@ -68,6 +73,14 @@ class EcrivainLyrx:
             c["minScale"] = couche.echelle_min
         if couche.echelle_max:
             c["maxScale"] = couche.echelle_max
+        # Sans échelle de référence dans QGIS, les symboles gardent leur taille à toutes les échelles :
+        # ArcGIS doit alors ignorer l'échelle de référence de la carte, sinon ils rétrécissent en dézoomant.
+        c["scaleSymbols"] = bool(couche.echelle_symboles)
+        if couche.echelle_symboles:
+            n = f"{couche.echelle_symboles:,.0f}".replace(",", " ")
+            self.rapport.avertir(ou, f"Dans QGIS, les symboles sont calés sur l'échelle 1:{n} (ils grandissent en zoomant). "
+                                     "Le .lyrx ne peut pas porter cette échelle : dans ArcGIS Pro, la donner à la carte "
+                                     f"(« Propriétés de la carte » > « Général » > « Échelle de référence » : 1:{n}).")
         table = c["featureTable"]
         table["dataConnection"] = self._source(couche, ou)
         if couche.champ_affichage:
@@ -81,6 +94,7 @@ class EcrivainLyrx:
             for champ, alias in couche.alias.items()]
         if couche.rendu:
             self._niveaux = set() if couche.rendu.niveaux else None
+            self._classe = 0
             try:
                 c["renderer"] = self.ecrire_rendu(couche.rendu, couche.geometrie, ou + " > rendu")
             finally:
@@ -91,8 +105,8 @@ class EcrivainLyrx:
                 # ArcGIS : liste des niveaux, celui dessiné au-dessus en premier.
                 c["symbolLayerDrawing"] = {
                     "type": "CIMSymbolLayerDrawing",
-                    "symbolLayers": [{"type": "CIMSymbolLayerIdentifier", "symbolLayerName": _nom_niveau(n)}
-                                     for n in sorted(niveaux, reverse=True)],
+                    "symbolLayers": [{"type": "CIMSymbolLayerIdentifier", "symbolLayerName": _nom_niveau(n, k)}
+                                     for n, k in sorted(niveaux, reverse=True)],
                     "useSymbolLayerDrawing": True}
         else:
             del c["renderer"]
@@ -202,6 +216,9 @@ class EcrivainLyrx:
     def symbole(self, symbole: Symbole, ou: str) -> dict:
         type_cim = self.cat.genre(symbole.genre)["lyrx"]
         couches = []
+        if self._profondeur == 0:
+            self._classe += 1
+        classe = self._classe
         for i, cs in enumerate(symbole.couches):
             self._profondeur += 1
             try:
@@ -211,8 +228,8 @@ class EcrivainLyrx:
             if cim is not None:
                 if self._niveaux is not None and self._profondeur == 0:
                     niveau = cs.niveau or 0
-                    cim["name"] = _nom_niveau(niveau)
-                    self._niveaux.add(niveau)
+                    cim["name"] = _nom_niveau(niveau, classe)
+                    self._niveaux.add((niveau, classe))
                 couches.append(cim)
         couches.reverse()  # CIM : la première couche est dessinée au-dessus
         s: dict = {"type": type_cim, "symbolLayers": couches}

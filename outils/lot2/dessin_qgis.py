@@ -35,6 +35,8 @@ from lyrx2qlr import api  # noqa: E402
 from lyrx2qlr.catalogue import Catalogue  # noqa: E402
 from lyrx2qlr.rapport import Rapport  # noqa: E402
 
+import echelles  # noqa: E402  (même dossier)
+
 LARGEUR, HAUTEUR, DPI = 800, 620, 96
 LIMITE = 60  # secondes par dessin
 
@@ -102,7 +104,8 @@ def rebrancher_qlr(qlr: bytes, plan: dict) -> bytes:
     return ET.tostring(racine, encoding="utf-8")
 
 
-def dessiner(qlr: Path, sortie: Path, nom: str, role: str, plan: dict | None = None) -> str:
+def dessiner(qlr: Path, sortie: Path, nom: str, role: str, plan: dict | None = None,
+             liste_echelles: tuple[int, ...] = ()) -> str:
     projet = QgsProject()
     if qlr.suffix.lower() == ".qml":  # style seul : appliqué à la table fabriquée
         c = plan["couches"][0]
@@ -116,9 +119,11 @@ def dessiner(qlr: Path, sortie: Path, nom: str, role: str, plan: dict | None = N
     if not ok or not couches or not couches[0].isValid():
         return f"couche invalide ({erreur or 'source introuvable'})"
     c = couches[0]
+    seuils = {}
     for x in couches:
         if not isinstance(x, QgsVectorLayer):
             continue
+        seuils[x.id()] = x.hasScaleBasedVisibility()
         x.setScaleBasedVisibility(False)  # on montre tout, quelle que soit l'échelle
         # Étiquettes coupées : le dessin croisé juge les symboles. Les polices d'étiquettes manquent souvent
         # au rendu hors écran (pavés noirs) et ArcGIS place ses étiquettes autrement.
@@ -159,7 +164,33 @@ def dessiner(qlr: Path, sortie: Path, nom: str, role: str, plan: dict | None = N
     if image is not None:
         image.save(str(sortie / f"{nom}.{role}.zoom.png"), "PNG")
     fichier_emprise.write_text(json.dumps(e, indent=1), encoding="utf-8")
+    if liste_echelles or role == "apres":
+        for x in couches:  # à ces échelles, les seuils de visibilité comptent
+            if isinstance(x, QgsVectorLayer):
+                x.setScaleBasedVisibility(seuils.get(x.id(), False))
+        dessiner_echelles(r, c, sortie, nom, role, e, liste_echelles)
     return f"{c.featureCount()} entités, rendu {c.renderer().type()}"
+
+
+def dessiner_echelles(r: QgsMapSettings, c, sortie: Path, nom: str, role: str, e: dict,
+                      liste_echelles: tuple[int, ...]) -> None:
+    """Essai à plusieurs échelles (voir echelles.py)."""
+    if role == "avant":
+        b = c.extent()
+        donnees = (b.xMinimum(), b.yMinimum(), b.xMaximum(), b.yMaximum())
+        a_faire = [(s, echelles.emprise(s, e, donnees, c.crs().isGeographic())) for s in liste_echelles]
+    else:
+        a_faire = echelles.emprises_notees(sortie, nom)
+    for s, es in a_faire:
+        r.setExtent(QgsRectangle(es["xmin"], es["ymin"], es["xmax"], es["ymax"]))
+        image = rendre(r)
+        n = echelles.nom_echelle(nom, s)
+        if image is None:
+            (sortie / f"{n}.{role}.erreur.txt").write_text(f"dessin abandonné après {LIMITE} s", encoding="utf-8")
+            continue
+        image.save(str(sortie / f"{n}.{role}.png"), "PNG")
+        es[f"logiciel_{role}"] = "QGIS"
+        (sortie / f"{n}.emprise.json").write_text(json.dumps(es, indent=1), encoding="utf-8")
 
 
 def preparer(f: Path, donnees: Path, tmp: Path, role: str, cat: Catalogue, plan: dict | None) -> tuple[Path, str]:
@@ -195,6 +226,7 @@ def main() -> int:
     a.add_argument("--role", choices=("avant", "apres"), required=True)
     a.add_argument("--donnees", required=True)
     a.add_argument("--sortie", required=True)
+    a.add_argument("--echelles", help="essai à plusieurs échelles : « defaut » (1:500 → 1:500 000) ou « 500,5000,… »")
     args = a.parse_args()
     # Résolus tout de suite : QGIS change le dossier courant pendant son démarrage.
     fichiers = [Path(x).resolve() for x in args.fichiers]
@@ -208,7 +240,7 @@ def main() -> int:
         for f in fichiers:
             plan = plan_corpus(donnees, f.stem)
             qlr, resume = preparer(f, donnees, Path(tmp), args.role, cat, plan)
-            info = dessiner(qlr, sortie, f.stem, args.role, plan)
+            info = dessiner(qlr, sortie, f.stem, args.role, plan, echelles.lire(args.echelles))
             if resume:
                 (sortie / f"{f.stem}.rapport.txt").write_text(resume, encoding="utf-8")
             print(f"{f.name} : {info}", flush=True)

@@ -122,8 +122,23 @@ requêtes de page, couches raster, couches de groupe avec effets.
 - **Trait d'épaisseur 0** dans QGIS (trait d'un pixel, pour une ligne ou le contour d'un marqueur
   simple) : ArcGIS Pro ne dessinerait rien ; il reçoit un trait de 0,75 pt (un pixel à l'écran).
 - **Marqueur au centre d'une surface trouée** : QGIS calcule le centre sans tenir compte des trous,
-  ArcGIS Pro (« centre de gravité ») en tient compte ; le marqueur se déplace un peu. Une surface
-  coupée par le bord de la carte : QGIS place le marqueur au centre de la partie visible.
+  ArcGIS Pro (« centre de gravité ») en tient compte ; le marqueur se déplace un peu.
+- **Marqueur au centre d'une surface coupée par le bord de la carte** : par défaut, QGIS découpe la
+  surface à l'emprise de la carte (« Découper les entités à l'emprise du canevas ») et place le
+  marqueur au centre de la partie visible, qui suit la vue quand on zoome (essai à plusieurs
+  échelles, v1.13.1). ArcGIS Pro le place toujours au centre de la surface entière. Depuis QGIS, une
+  information le signale ; vers QGIS, le symbole est écrit sans découpage, comme ArcGIS. Même règle
+  pour les marqueurs aux sommets, aux extrémités et au milieu d'une ligne.
+- **Surface en plusieurs parties, « Dessiner un point sur chaque partie » décoché** : QGIS ne place
+  qu'un marqueur, sur la plus grande partie ; ArcGIS Pro, un seul aussi, mais au centre de
+  l'ensemble des parties (il peut tomber entre elles). Coché, les deux logiciels en placent un par
+  partie (« placePerPart », converti depuis la v1.13.1).
+- **Échelle de référence de la symbologie** (QGIS, « Propriétés de la couche » > « Symbologie ») :
+  un .lyrx ne peut pas la porter, c'est un réglage de la carte dans ArcGIS Pro. Le .lyrx dit
+  seulement si la couche suit l'échelle de référence de la carte (« scaleSymbols »), et un
+  avertissement donne l'échelle à saisir. Sans échelle de référence dans QGIS, la couche ne la suit
+  pas : avant la v1.13.1, les symboles rétrécissaient en dézoomant sur une carte ArcGIS qui en avait
+  une (cercles presque invisibles à l'emprise du canton).
 
 - **Polices ESRI** : 29 caractères de « ESRI Default Marker » (les plus courants : ronds,
   carrés, triangles, polygones pleins ou creux, croix, étoiles) sont remplacés par des formes

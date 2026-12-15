@@ -201,6 +201,9 @@ class Couche:
     opacite: float = 1.0
     echelle_min: Optional[float] = None  # au-delà (plus dézoomé), la couche est masquée
     echelle_max: Optional[float] = None  # en deçà (plus zoomé), la couche est masquée
+    # QGIS « échelle de référence de la symbologie » : les symboles grandissent quand on zoome au-delà
+    # et rétrécissent quand on dézoome. ArcGIS : « scaleSymbols » + échelle de référence de la carte.
+    echelle_symboles: Optional[float] = None
     filtre: Optional[str] = None  # requête de définition, en langage QGIS
     alias: dict[str, str] = field(default_factory=dict)
     champ_affichage: Optional[str] = None

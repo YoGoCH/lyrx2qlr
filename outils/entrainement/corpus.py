@@ -90,6 +90,8 @@ ECARTS_CONNUS = [
      "classe NULL sans « autres valeurs » : QGIS dessine aussi les valeurs non listées avec elle (avertissement, lot 2.1)"),
     (r"\.dynamiques\.\w+ : \{.*\} avant, absent après",
      "propriété définie par les données dont l'expression n'a pas d'équivalent Arcade (@map_scale, if…) : perte annoncée"),
+    (r"\.echelle_symboles : [\d.]+ avant, None après",
+     "échelle de référence de la symbologie QGIS : un .lyrx ne la porte pas (c'est un réglage de la carte ArcGIS), avertissement"),
 ]
 
 

@@ -13,6 +13,8 @@
 
     "Source de données non gardée (coche « Garder la source de données » décochée) : à reconnecter.": "Data source not kept (“Keep the data source” unchecked): to be reconnected.",
     "Conversion impossible : {0}": "Conversion failed: {0}",
+    "QGIS place ce marqueur sur la partie visible de la géométrie (« Découper les entités à l'emprise du canevas ») ; ArcGIS Pro, sur la géométrie entière : en zoomant, la position peut différer.": "QGIS places this marker on the visible part of the geometry (“Clip features to canvas extent”); ArcGIS Pro, on the whole geometry: when zooming in, the position may differ.",
+    "Dans QGIS, les symboles sont calés sur l'échelle 1:{0} (ils grandissent en zoomant). Le .lyrx ne peut pas porter cette échelle : dans ArcGIS Pro, la donner à la carte (« Propriétés de la carte » > « Général » > « Échelle de référence » : 1:{1}).": "In QGIS, the symbols are tied to the 1:{0} scale (they grow when zooming in). A .lyrx cannot carry this scale: in ArcGIS Pro, give it to the map (“Map Properties” > “General” > “Reference scale”: 1:{1}).",
 
     "Couche de symbole « {0} » sans équivalent ArcGIS Pro.": "Symbol layer “{0}” has no ArcGIS Pro equivalent.",
     "Ajouter la correspondance dans catalogues/symboles.json.": "Add the mapping in catalogues/symboles.json.",

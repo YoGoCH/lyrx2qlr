@@ -233,6 +233,44 @@ DONNEES=comparaisons_lot2/corpus/donnees bash outils/lot2/lancer.sh qgis   c21_c
 
 La série complète dure plusieurs heures (un processus par fichier) : la lancer en arrière-plan.
 
+### Règle : essayer à plusieurs échelles, du 1:500 au canton entier
+
+Une symbologie juste au 1:5 000 peut casser en dézoomant (décembre 2026 : « Évolution de la
+population », cercles proportionnels, concordante au 1:5 000 mais fausse à l'emprise du canton de
+Vaud). **Tout dessin croisé de validation se fait donc à plusieurs échelles** : ajouter
+`ECHELLES=defaut` devant `lancer.sh`.
+
+```bash
+ECHELLES=defaut bash outils/lot2/lancer.sh qgis   e_qgis_vers_arcgis
+ECHELLES=defaut bash outils/lot2/lancer.sh arcgis e_arcgis_vers_qgis
+ECHELLES=500,25000,500000 DONNEES=… bash outils/lot2/lancer.sh qgis SERIE fichier.qlr   # échelles choisies
+```
+
+En plus de l'image habituelle, chaque fichier est dessiné au 1:500, 1:5 000, 1:25 000,
+1:100 000 et 1:500 000 (le canton de Vaud tient alors dans l'image), dans les deux logiciels et sur
+la même emprise ; `outils/lot2/echelles.py` calcule ces emprises. Les planches s'appellent
+`<nom>@<échelle>` dans `resume.md`. À ces échelles, les seuils de visibilité des couches sont
+respectés : ils font partie de ce qu'on vérifie. Pour une couche cantonale, les données fictives
+doivent couvrir tout le canton (voir `comparaisons_lot2/population/canton/`).
+
+Lecture des résultats : une vue « presque vide » au 1:500 ou au 1:5 000 est normale (la vue tombe à
+côté des entités, ou la couche est masquée par son seuil de visibilité). Une vue à fond coloré est
+jugée quand même (au 1:500, on est souvent en plein dans une surface).
+
+**Premier passage sur les exemples (15.12.2026, v1.13.1)** : 41 fichiers QGIS et 33 fichiers
+ArcGIS, six échelles chacun (444 planches). Ce que le dézoom a révélé, et qui est corrigé :
+
+| Défaut | Échelles touchées | Correction |
+|---|---|---|
+| Le .lyrx suivait toujours l'échelle de référence de la carte ArcGIS | toutes, surtout le canton | `scaleSymbols` faux si QGIS n'a pas d'échelle de référence |
+| Dans un niveau de symboles, ArcGIS mêlait les classes (ordre des entités) | 1:100 000 et 1:500 000 (lignes superposées) | un nom de niveau par classe ; tronçons de rives : 77 % → 52 % de pixels différents au canton, couleurs identiques |
+| Effet « Déplacer » : un décalage absent vaut 1 pt pour ArcGIS | toutes | les deux décalages toujours écrits |
+| Marqueur au centre de la partie visible (QGIS) | 1:500 à 1:25 000 | vers QGIS : symbole sans découpage ; depuis QGIS : information |
+
+Ce qui reste, expliqué : traits plus fins qu'un pixel au canton (QGIS les dessine pleins, ArcGIS
+les pâlit : forêts, petites surfaces), texte mal encodé des données de l'exemple « B », position
+du marqueur au centre d'une surface trouée ou en plusieurs parties (voir [limites.md](limites.md)).
+
 Les dessins se font **un fichier par processus**, avec une limite de temps : un fichier trop lourd
 (hachures très denses, par exemple) ne bloque pas toute la série.
 
@@ -248,6 +286,9 @@ raison connue (5 rasters refusés proprement, annoncés). B : toutes les planche
 sont corrigées ou expliquées (voir le bilan). C : deux tirages (100 cas) ; D : 29 caractères.
 
 ## Journal
+
+- **15.12.2026** : règle de l'essai à plusieurs échelles (1:500 → 1:500 000), après un fichier
+  cassé au canton ; premier passage sur tous les exemples, quatre défauts corrigés (v1.13.1).
 
 - **15.11.2026** : ArcGIS Pro 3.7 installé ; les 42 .lyrx produits depuis `exemples/qlr` s'ouvrent
   tous. Premier dessin croisé : outil en place (`outils/lot2/`).

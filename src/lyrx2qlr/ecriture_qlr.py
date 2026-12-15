@@ -90,6 +90,7 @@ class EcrivainQlr:
             "readOnly": "0",
             "simplifyDrawingHints": "1", "simplifyDrawingTol": "1", "simplifyLocal": "1", "simplifyAlgorithm": "0",
             "simplifyMaxScale": "1",
+            "symbologyReferenceScale": _nombre(couche.echelle_symboles) if couche.echelle_symboles else "-1",
         }
         ml = ET.Element("maplayer", attributs)
         ET.SubElement(ml, "id").text = ident
@@ -104,7 +105,10 @@ class EcrivainQlr:
         if couche.rendu:
             self._rotation, self._rotations_posees = rotation_vers_qgis(couche.rendu), 0
             try:
-                ml.append(self.ecrire_rendu(couche.rendu, couche.geometrie, ou + " > rendu"))
+                rendu = self.ecrire_rendu(couche.rendu, couche.geometrie, ou + " > rendu")
+                if couche.echelle_symboles:
+                    rendu.set("referencescale", _nombre(couche.echelle_symboles))
+                ml.append(rendu)
             finally:
                 rotation, self._rotation = self._rotation, None
             if rotation and couche.rendu.type != "aucun" and not self._rotations_posees:
@@ -234,6 +238,8 @@ class EcrivainQlr:
         genre = self.cat.genre(symbole.genre)["qgis"]
         s = ET.Element("symbol", type=genre, name=nom, alpha=_nombre(symbole.opacite), clip_to_extent="1", force_rhr="0")
         couches = [self._substituer_police(c, ou) for c in symbole.couches]
+        if any(c.placement and (self.cat.placement(c.placement.type) or {}).get("qgis_symbole_entier") for c in couches):
+            s.set("clip_to_extent", "0")  # comme ArcGIS : position sur la géométrie entière (voir placements.json)
         i = 0
         numero = 0
         while i < len(couches):

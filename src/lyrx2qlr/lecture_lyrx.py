@@ -158,6 +158,9 @@ class LecteurLyrx:
         if not sld or not sld.get("useSymbolLayerDrawing"):
             return None
         noms = [i.get("symbolLayerName") for i in sld.get("symbolLayers") or [] if i.get("symbolLayerName")]
+        motifs = [re.fullmatch(r"Level_(\d+)_classe_\d+", n) for n in noms]
+        if noms and all(motifs):  # écrit par lyrx2qlr : un nom par niveau et par classe (voir ecriture_lyrx)
+            return {nom: int(m.group(1)) for nom, m in zip(noms, motifs)}
         return {nom: len(noms) - 1 - i for i, nom in enumerate(noms)}
 
     def _signaler(self, objet: dict, liste: dict, ou: str) -> None:

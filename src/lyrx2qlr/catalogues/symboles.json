@@ -27,8 +27,8 @@
       "qgis": {"classe": "SimpleFill", "si": {"style": "solid"}, "fixe": {"style": "solid", "outline_style": "no", "outline_width": "0", "outline_color": "0,0,0,0"}},
       "proprietes": [
         {"nom": "couleur", "type": "couleur", "lyrx": "color", "qgis": "color", "defaut": [130, 130, 130, 255]},
-        {"nom": "decalage_x", "type": "longueur", "lyrx": "effects[type=CIMGeometricEffectMove].offsetX", "qgis": "offset", "qgis_composante": 0, "qgis_unite": "offset_unit"},
-        {"nom": "decalage_y", "type": "longueur", "lyrx": "effects[type=CIMGeometricEffectMove].offsetY", "qgis": "offset", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "offset_unit"}
+        {"nom": "decalage_x", "type": "longueur", "lyrx": "effects[type=CIMGeometricEffectMove].offsetX", "lyrx_absent_vaut": 1, "qgis": "offset", "qgis_composante": 0, "qgis_unite": "offset_unit"},
+        {"nom": "decalage_y", "type": "longueur", "lyrx": "effects[type=CIMGeometricEffectMove].offsetY", "lyrx_absent_vaut": -1, "qgis": "offset", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "offset_unit"}
       ]
     },
     {
@@ -62,8 +62,8 @@
         {"nom": "decalage_tirets", "type": "longueur", "lyrx": "effects[type=CIMGeometricEffectDashes].offsetAlongLine", "lyrx_si": {"effects[type=CIMGeometricEffectDashes].lineDashEnding": ["NoConstraint", "Custom", null]}, "qgis": "dash_pattern_offset", "qgis_unite": "dash_pattern_offset_unit"},
         {"nom": "decalage", "type": "longueur", "lyrx": "effects[type=CIMGeometricEffectOffset].offset", "qgis": "offset", "qgis_unite": "offset_unit", "zero_est_absent": true,
          "qgis_facteur_selon_genre": {"surface": -1}, "_doc": "Contour d'une surface : décalage négatif vers l'intérieur dans ArcGIS, vers l'extérieur dans QGIS (quel que soit le sens du polygone ; lot 2.1)."},
-        {"nom": "deplacement_x", "type": "longueur", "sens": "vers_lyrx", "avertissement_qgis": "Trait déplacé (effet « Déplacer » d’ArcGIS) : QGIS ne sait pas déplacer un trait seul, il est dessiné à sa place d’origine.", "lyrx": "effects[type=CIMGeometricEffectMove].offsetX", "qgis": "_deplacement", "qgis_composante": 0, "qgis_unite": "_deplacement_unit"},
-        {"nom": "deplacement_y", "type": "longueur", "sens": "vers_lyrx", "lyrx": "effects[type=CIMGeometricEffectMove].offsetY", "qgis": "_deplacement", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "_deplacement_unit"}
+        {"nom": "deplacement_x", "type": "longueur", "sens": "vers_lyrx", "avertissement_qgis": "Trait déplacé (effet « Déplacer » d’ArcGIS) : QGIS ne sait pas déplacer un trait seul, il est dessiné à sa place d’origine.", "lyrx": "effects[type=CIMGeometricEffectMove].offsetX", "lyrx_absent_vaut": 1, "qgis": "_deplacement", "qgis_composante": 0, "qgis_unite": "_deplacement_unit"},
+        {"nom": "deplacement_y", "type": "longueur", "sens": "vers_lyrx", "lyrx": "effects[type=CIMGeometricEffectMove].offsetY", "lyrx_absent_vaut": -1, "qgis": "_deplacement", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "_deplacement_unit"}
       ]
     },
     {

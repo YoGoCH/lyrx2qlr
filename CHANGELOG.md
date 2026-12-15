@@ -1,5 +1,34 @@
 # Journal des versions
 
+## v1.13.1 — 15 décembre 2026
+
+**Essayé du 1:500 au canton entier.** Le fichier « Évolution de la population » de la v1.13.0,
+concordant au 1:5 000, cassait en dézoomant à l'emprise du canton de Vaud. Chaque validation par
+dessin croisé se fait désormais à six échelles (`ECHELLES=defaut` devant `outils/lot2/lancer.sh` :
+1:500, 1:5 000, 1:25 000, 1:100 000, 1:500 000), sur des données fictives couvrant tout le canton
+quand la couche est cantonale (304 communes inventées). Cinq défauts corrigés :
+
+- **Échelle de référence** : le .lyrx demandait toujours à ArcGIS Pro de suivre l'échelle de
+  référence de la carte (« scaleSymbols »). Sur une carte qui en a une (1:25 000, par exemple),
+  les cercles devenaient presque invisibles au 1:500 000. Une couche QGIS sans échelle de
+  référence de la symbologie ne la suit plus ; une couche qui en a une la suit, avec un
+  avertissement qui donne l'échelle à saisir dans la carte (un .lyrx ne peut pas la porter).
+- **Effet « Déplacer » d'ArcGIS** : un décalage absent vaut 1 pt (horizontal) ou -1 pt (vertical)
+  pour ArcGIS Pro, pas 0 (mesuré). Un contour décalé sur un seul axe l'était aussi d'un point sur
+  l'autre : les deux décalages sont toujours écrits.
+- **Niveaux de symboles** : dans un même niveau, QGIS dessine classe par classe (la dernière
+  au-dessus) ; ArcGIS dessinait toutes les classes ensemble, dans l'ordre des entités. Au canton,
+  les lignes superposées des tronçons de rives lacustres mêlaient leurs couleurs. Chaque classe a
+  désormais son nom de niveau (« Level_0_classe_3 »), dans l'ordre de QGIS (vérifié par dessin).
+- **Un point sur chaque partie** (QGIS) devient « placePerPart » (ArcGIS), dans les deux sens.
+- **Marqueur au centre, aux sommets, aux extrémités ou au milieu** : ArcGIS calcule la position
+  sur la géométrie entière, QGIS par défaut sur sa partie visible. Vers QGIS, le symbole est
+  écrit sans découpage à l'emprise ; depuis QGIS, l'écart est signalé (information).
+- Vérifié : 594 tests ; corpus réel (678 .lyrx, 712 fichiers QGIS convertis) sans erreur interne
+  ni aller-retour instable ; boucle d'entraînement (graines 19 et 20) sans écart silencieux ; 76 fichiers
+  relus par ArcGIS Pro 3.7 sans changement ; dessin croisé à six échelles du fichier de
+  population et des exemples (voir docs/lot2.md).
+
 ## v1.13.0 — 15 décembre 2026
 
 Les **propriétés calculées pour chaque entité** sont converties : une taille, une épaisseur ou une
