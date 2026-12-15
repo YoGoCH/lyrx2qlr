@@ -7,7 +7,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import sources, xml_sur
+from . import sources, syntaxe, xml_sur
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, rotation_depuis_qgis, vide_en_aucun)
@@ -156,6 +156,8 @@ class LecteurQlr:
         symboles = {s.get("name"): s for s in r.findall("symbols/symbol")}
         if t == "RuleRenderer":
             rendu = self._regles_simples(r, symboles, ou)
+            if rendu is None:
+                rendu = self._regles_expression(r, symboles, ou)
             if rendu is not None:
                 return rendu
         if pivot is None:
@@ -282,6 +284,85 @@ class LecteurQlr:
         return Rendu(type="categories", champs=[champ_commun], classes=classes,
                      symbole_defaut=defaut, etiquette_defaut=etiquette_defaut)
 
+    def _regles_expression(self, r: ET.Element, symboles: dict, ou: str) -> Optional[Rendu]:
+        """Ensemble de règles quelconque → valeurs uniques sur une expression CASE WHEN (When() en Arcade).
+
+        Chaque règle qui dessine devient une classe ; sa condition est celle de la règle, jointe par AND à
+        celles des règles parentes. Une règle « ELSE » prend la condition de sa règle parente et vient après
+        ses sœurs : l'expression choisit la première condition remplie. Une règle parente qui dessine aussi
+        donne à ses enfants son symbole, sous le leur. Une règle décochée n'est pas dessinée par QGIS : omise.
+        None si un filtre n'est pas compris (le rendu reste « non pris en charge »)."""
+        racine = r.find("rules")
+        if racine is None or not racine.findall("rule"):
+            return None
+        classes: list[tuple] = []  # (condition, libellé, symbole)
+        defaut: list = []
+        echelles = False
+
+        def fusion(pile: list[Symbole]) -> Optional[Symbole]:
+            pile = [s for s in pile if s is not None]
+            if not pile:
+                return None
+            if len(pile) == 1:
+                return pile[0]
+            genre = pile[-1].genre
+            return Symbole(genre=genre, couches=[copy.deepcopy(c) for s in pile if s.genre == genre for c in s.couches],
+                           opacite=pile[-1].opacite)
+
+        def parcourir(regles: list, condition, libelle_parent: str, pile: list) -> None:
+            nonlocal echelles
+            est_else = [(x.get("filter") or "").strip().upper() == "ELSE" or x.get("else") == "1" for x in regles]
+            for regle, sinon in sorted(zip(regles, est_else), key=lambda x: x[1]):
+                if regle.get("checkstate", "1") == "0":
+                    continue
+                filtre = (regle.get("filter") or "").strip()
+                if sinon or not filtre:
+                    cond = condition
+                else:
+                    cond = syntaxe.et(condition, syntaxe.lire_qgis(filtre))
+                echelles = echelles or bool(regle.get("scalemaxdenom") or regle.get("scalemindenom"))
+                libelle = (regle.get("label") or "").strip() or ("" if sinon else filtre)
+                nom = " / ".join(x for x in (libelle_parent, libelle) if x)
+                sym = None
+                if regle.get("symbol") is not None and symboles.get(regle.get("symbol")) is not None:
+                    sym = self.lire_symbole(symboles[regle.get("symbol")], f"{ou} > règle « {nom or filtre} »")
+                enfants = regle.findall("rule")
+                if enfants:
+                    parcourir(enfants, cond, nom, pile + [sym])
+                if sym is None:
+                    continue
+                if cond is None and sinon and not libelle_parent:
+                    defaut.append((nom, fusion(pile + [sym])))
+                else:
+                    classes.append((cond, nom, fusion(pile + [sym])))
+
+        try:
+            parcourir(racine.findall("rule"), None, "", [])
+            if not classes:
+                return None
+            pris: set[str] = set()
+            paires, liste = [], []
+            for cond, nom, sym in classes:
+                cle, k = nom or "Règle", 2
+                while cle in pris:
+                    cle, k = f"{nom or 'Règle'} ({k})", k + 1
+                pris.add(cle)
+                paires.append((cond if cond is not None else ("bool", True), ("txt", cle)))
+                liste.append(Classe(symbole=sym, etiquette=cle, valeurs=[[cle]]))
+            expression = syntaxe.ecrire_qgis(("cas", paires, None))
+            self.conv.expr.arcade_depuis_qgis(expression)  # ArcGIS doit pouvoir la lire
+        except syntaxe.ErreurSyntaxe as e:
+            self.rapport.avertir(ou, f"Ensemble de règles QGIS : un filtre n'a pas pu être traduit en Arcade ({e}).",
+                                 "Étendre syntaxe.py ou « fonctions_arcade » dans catalogues/expressions.json.")
+            return None
+        self.rapport.avertir(ou, "Ensemble de règles QGIS converti en valeurs uniques sur une expression (When en Arcade) : "
+                                 "une entité qui répond à plusieurs règles ne reçoit que le symbole de la première, "
+                                 "alors que QGIS dessine toutes les règles qui conviennent.")
+        if echelles:
+            self.rapport.avertir(ou, "Échelles de visibilité propres à certaines règles : non reprises (ArcGIS les règle par couche).")
+        return Rendu(type="categories", expression=expression, classes=liste,
+                     symbole_defaut=defaut[0][1] if defaut else None, etiquette_defaut=defaut[0][0] if defaut else "")
+
     def _champs(self, rendu: Rendu, attr: str, ou: str) -> None:
         sep = self.cat.rendus.get("separateur_valeurs", ", ")
         m = re.fullmatch(r"concat\((.*)\)", attr.strip(), re.S)
@@ -350,6 +431,10 @@ class LecteurQlr:
             classe = couche.get("class", "")
             props = self._noms_actuels(classe, proprietes_couche_xml(couche))
             actif = couche.get("enabled", "1") != "0"
+            for nom, expression in _proprietes_definies(couche):
+                self.rapport.perte(ou_c, f"Propriété « {nom} » définie par les données dans QGIS ({expression}) : "
+                                         "non convertie, la valeur fixe est gardée.",
+                                   "À refaire dans ArcGIS Pro par une expression Arcade sur la propriété du symbole.")
             placement_entree = self.cat.placement_par_qgis(classe, props) if classe in enveloppes else None
             if placement_entree is not None:
                 pprops, utilisees = lire_qgis(self.conv, placement_entree.get("proprietes", []), props.get, ou_c)
@@ -463,6 +548,31 @@ class LecteurQlr:
         if reglage.find("background") is not None and reglage.find("background").get("shapeDraw") == "1":
             self.rapport.perte(f"{ou} « {nom} »", "Fond (cadre) des étiquettes non converti.")
         return ClasseEtiquette(nom=nom, filtre=filtre, props=props)
+
+
+def _proprietes_definies(couche: ET.Element) -> list[tuple[str, str]]:
+    """Propriétés « définies par les données » actives d'une couche de symbole QGIS (nom, expression),
+    sauf l'angle (converti en rotation selon un champ, voir _angle_defini)."""
+    trouvees: list[tuple[str, str]] = []
+    dd = couche.find("data_defined_properties")
+    if dd is not None:
+        for carte in dd.iter("Option"):
+            if carte.get("type") != "Map" or carte.get("name") in (None, "", "properties", "angle"):
+                continue
+            o = {x.get("name"): x.get("value") for x in carte.findall("Option")}
+            if o.get("active") != "true":
+                continue
+            texte = o.get("expression") if o.get("type") == "3" else o.get("field") if o.get("type") == "2" else None
+            if texte and texte.strip():
+                trouvees.append((carte.get("name"), " ".join(texte.split())))
+    p = {x.get("k"): x.get("v") for x in couche.findall("prop")}
+    for k, v in p.items():  # QGIS 2 : « nom_dd_active »
+        if k.endswith("_dd_active") and v == "1" and k != "angle_dd_active":
+            nom = k[:-len("_dd_active")]
+            texte = p.get(f"{nom}_dd_expression") if p.get(f"{nom}_dd_useexpr") == "1" else p.get(f"{nom}_dd_field")
+            if texte and texte.strip():
+                trouvees.append((nom, " ".join(texte.split())))
+    return trouvees
 
 
 def _angle_defini(couche: ET.Element) -> Optional[str]:

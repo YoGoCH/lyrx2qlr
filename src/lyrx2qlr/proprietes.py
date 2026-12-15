@@ -123,10 +123,11 @@ class Convertisseur:
         f = facteurs[unite]
         if f is None and self.echelle_reference:
             e = self.echelle_reference
+            echelle = f"{e:,.0f}".replace(",", " ")  # séparateur des milliers : seulement dans le nombre
             self.rapport.avertir(ou, f"Taille exprimée en unités de carte ({unite}) : convertie en points pour l'échelle "
-                                 f"1:{e:,.0f} (milieu de la plage de visibilité de la couche, en supposant des mètres). "
+                                 f"1:{echelle} (milieu de la plage de visibilité de la couche, en supposant des mètres). "
                                  "À cette échelle, ArcGIS Pro dessine la même taille ; plus zoomé ou plus dézoomé, le symbole "
-                                 "ne grandit ni ne rapetisse avec la carte.".replace(",", " "),
+                                 "ne grandit ni ne rapetisse avec la carte.",
                                  "Pour que les symboles suivent le zoom, régler une échelle de référence sur la carte ArcGIS Pro.")
             return float(valeur) * self.cat.unites["metre_carte_vers_points"] / e
         if f is None:

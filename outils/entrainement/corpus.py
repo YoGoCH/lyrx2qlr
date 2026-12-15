@@ -101,9 +101,10 @@ def _equivalent(ecart: str) -> bool:
             t = str(ast.literal_eval(t))  # les écarts écrivent les valeurs avec repr()
         except (ValueError, SyntaxError):
             return t
-        t = re.sub(r'"([A-Za-z_][A-Za-z0-9_]*)"', r"\1", t)
-        # espaces hors des textes entre apostrophes : sans effet sur le résultat
-        return "".join(m if i % 2 else re.sub(r"\s+", "", m) for i, m in enumerate(re.split(r"('(?:[^']|'')*')", t)))
+        t = re.sub(r'"([A-Za-z_][A-Za-z0-9_]*)"', r"\1", t).replace("!=", "<>")
+        # espaces et majuscules (and/AND, lower/LOWER) hors des textes entre apostrophes : sans effet sur le résultat
+        return "".join(m if i % 2 else re.sub(r"\s+", "", m).upper()
+                       for i, m in enumerate(re.split(r"('(?:[^']|'')*')", t)))
     return norme(m.group(1)) == norme(m.group(2))
 
 
@@ -136,7 +137,9 @@ def _telecharger(url: str) -> bytes:
     return donnees
 
 
-SECRETS = re.compile(r"((?:ENCRYPTED_)?PASSWORD(?:_UTF8)?|PWD|TOKEN|API_?KEY)=(?!<retiré>)[^;\"'<>]*", re.I)
+MARQUE = "(retiré)"  # sans < ni > : un marqueur entre chevrons cassait le XML des .qlr
+SECRETS = re.compile(r"((?:ENCRYPTED_)?PASSWORD(?:_UTF8)?|PWD|TOKEN|API_?KEY)=(?!\(retiré\))(?:'[^']*'|[^;\"'<>]*)", re.I)
+ANCIENNE_MARQUE = re.compile(r"=<retiré>(?:'[^']*')?")
 
 
 def nettoyer(chemin: Path) -> bool:
@@ -145,7 +148,7 @@ def nettoyer(chemin: Path) -> bool:
         texte = chemin.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         return False
-    propre = SECRETS.sub(lambda m: m.group(1) + "=<retiré>", texte)
+    propre = SECRETS.sub(lambda m: m.group(1) + "=" + MARQUE, ANCIENNE_MARQUE.sub("=" + MARQUE, texte))
     if propre == texte:
         return False
     chemin.write_text(propre, encoding="utf-8")
@@ -549,6 +552,7 @@ def main() -> int:
     an.add_argument("--sens", choices=("lyrx", "qgis"), default="lyrx",
                     help="lyrx : .lyrx → .qlr → .lyrx ; qgis : .qml/.qlr → .lyrx → .qlr")
     s.add_parser("paires")
+    s.add_parser("nettoyer", help="repasse le nettoyage des secrets sur le corpus déjà téléchargé")
     ch = s.add_parser("chercher")
     ch.add_argument("--par-depot", type=int, default=15, help="fichiers au plus par dépôt GitHub")
     args = a.parse_args()
@@ -558,6 +562,10 @@ def main() -> int:
         return telecharger()
     if args.action == "paires":
         return paires()
+    if args.action == "nettoyer":
+        n = sum(nettoyer(f) for f in sorted(FICHIERS.rglob("*")) if f.is_file())
+        print(f"{n} fichier(s) nettoyé(s)")
+        return 0
     return analyser(args.local, args.sens)
 
 

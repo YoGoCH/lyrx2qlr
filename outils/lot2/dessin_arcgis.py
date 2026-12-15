@@ -94,6 +94,10 @@ def pour_le_dessin(j: dict, donnees: Path) -> dict:
         if "featureTable" in d:
             d["visibility"] = True
             d["labelVisibility"] = False  # le dessin croisé juge les symboles (comme dessin_qgis)
+            # QGIS dessine sans tenir compte de la plage d'échelles de la couche (dessin_qgis) ; ArcGIS
+            # la respecte : une couche visible jusqu'au 1:1 000 restait blanche à l'échelle de l'emprise.
+            d.pop("minScale", None)
+            d.pop("maxScale", None)
         conn = (d.get("featureTable") or {}).get("dataConnection") or {}
         if conn.get("workspaceFactory") != "Shapefile":
             continue
@@ -182,7 +186,10 @@ def dessiner(lyrx: Path, png: Path, projet: Path, emprise: dict | None, plan: di
         emprise = {"xmin": xmin, "ymin": ymin, "xmax": xmax, "ymax": ymax, "wkt": sr.exportToString(),
                    "largeur": LARGEUR, "hauteur": HAUTEUR, "dpi": DPI}
     try:
-        carte.spatialReference = arcpy.SpatialReference(text=emprise["wkt"])
+        # Données fabriquées : leur système (plan) ; l'emprise de QGIS porte celui du fichier d'origine
+        # (Lambert CC48 pour Rennes…), et ArcGIS reprojetait les données hors du cadre.
+        carte.spatialReference = (arcpy.SpatialReference(plan["epsg"]) if plan
+                                  else arcpy.SpatialReference(text=emprise["wkt"]))
     except Exception:  # noqa: BLE001  (texte de projection écrit par QGIS non reconnu)
         carte.spatialReference = arcpy.Describe(c.dataSource).spatialReference
     vue = carte.defaultView

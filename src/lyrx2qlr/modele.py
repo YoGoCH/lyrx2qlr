@@ -123,6 +123,8 @@ def regler_niveaux(rendu: Optional[Rendu]) -> None:
             effacer(cs.sous_symbole)
     if rendu is None:
         return
+    if not any(s.couches for s in rendu.symboles()):
+        rendu.niveaux = False  # aucune couche de symbole (toutes perdues) : rien à dessiner par niveaux
     for s in rendu.symboles():
         for cs in s.couches:
             effacer(cs.sous_symbole)

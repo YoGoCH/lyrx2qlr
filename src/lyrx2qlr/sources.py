@@ -88,7 +88,7 @@ def _serveur_vers_neutre(forme: str, texte: str) -> dict[str, str]:
         if m:
             return {k: v for k, v in (("hote", m.group(1)), ("port", m.group(2)), ("base", m.group(3))) if v}
         return {"base": texte} if texte else {}
-    m = re.fullmatch(r"([^,]+?)(?:,(\d+))?", texte)  # « hote » ou « hote,port »
+    m = re.fullmatch(r"([^,]*?)(?:,(\d+))?", texte)  # « hote », « hote,port » ou « ,port » (serveur local)
     return {k: v for k, v in (("hote", m.group(1)), ("port", m.group(2))) if v} if m else {}
 
 

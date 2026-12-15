@@ -56,10 +56,47 @@ def test_regles_simples_deviennent_des_valeurs_uniques(catalogue):
     assert rendu.symbole_defaut is not None and rendu.etiquette_defaut == "Autre"
 
 
-def test_regles_complexes_restent_signalees(catalogue):
-    regles = """type="RuleRenderer"><rules key="r"><rule key="a" filter="&quot;surface&quot; &gt; 100" symbol="0" label="Grand"/></rules>"""
+def test_regles_intraduisibles_restent_signalees(catalogue):
+    regles = """type="RuleRenderer"><rules key="r"><rule key="a" filter="$area &gt; 100" symbol="0" label="Grand"/></rules>"""
     r = api.convertir(_qml(regles, _aplat("0")), "essai.qml", catalogue)
     assert "valeurs uniques" not in r.rapport.en_texte()
+    assert any(e.niveau == "perte" and "Ensemble de règles" in e.message for e in r.rapport.entrees)
+
+
+def test_regles_quelconques_deviennent_une_expression(catalogue):
+    """Règles imbriquées, ELSE, IN, IS NULL, LIKE → valeurs uniques sur CASE WHEN (When() en Arcade)."""
+    regles = """type="RuleRenderer"><rules key="r">
+<rule key="a" filter="&quot;modele&quot; = 'AL_7000'" label="Conduite">
+  <rule key="a1" filter="&quot;largeur&quot; &gt; 0" symbol="0" label="Connue"/>
+  <rule key="a2" filter="ELSE" symbol="1" label="Inconnue"/>
+</rule>
+<rule key="b" filter="&quot;etat&quot; IN ('aba', 'hs') AND &quot;nom&quot; LIKE '%vanne%'" symbol="2" label="Abandon"/>
+<rule key="c" filter="&quot;date&quot; IS NULL" symbol="1" label="Sans date" checkstate="0"/>
+<rule key="d" filter="ELSE" symbol="2" label="Autre"/>
+</rules>"""
+    doc = api.lire(_qml(regles, _aplat("0") + _aplat("1") + _aplat("2")), "essai.qml", catalogue)
+    rendu = doc.couches[0].rendu
+    assert rendu.type == "categories"
+    assert [k.etiquette for k in rendu.classes] == ["Conduite / Connue", "Conduite / Inconnue", "Abandon"]
+    assert rendu.expression.startswith("CASE WHEN \"modele\" = 'AL_7000' AND \"largeur\" > 0 THEN")
+    assert rendu.etiquette_defaut == "Autre" and rendu.symbole_defaut is not None
+    lyrx = json.loads(api.ecrire(doc, ".lyrx", catalogue))
+    r = lyrx["layerDefinitions"][0]["renderer"]
+    arcade = r["valueExpressionInfo"]["expression"]
+    assert arcade.startswith('When($feature.modele == "AL_7000" && $feature.largeur > 0, "Conduite / Connue"')
+    assert 'Includes(["aba", "hs"], $feature.etat) && Find("vanne", $feature.nom) > -1' in arcade
+    relu = api.lire(api.ecrire(doc, ".lyrx", catalogue), "x.lyrx", catalogue).couches[0].rendu
+    assert relu.expression == rendu.expression  # aller-retour exact
+    assert [k.valeurs for k in relu.classes] == [k.valeurs for k in rendu.classes]
+
+
+def test_parent_qui_dessine_donne_son_symbole_aux_enfants(catalogue):
+    regles = """type="RuleRenderer"><rules key="r">
+<rule key="a" filter="&quot;type&quot; = 1" symbol="0" label="Route"><rule key="a1" filter="&quot;pont&quot; = 1" symbol="1" label="Pont"/></rule>
+</rules>"""
+    rendu = api.lire(_qml(regles, _aplat("0") + _aplat("1")), "essai.qml", catalogue).couches[0].rendu
+    assert [k.etiquette for k in rendu.classes] == ["Route / Pont", "Route"]
+    assert len(rendu.classes[0].symbole.couches) == 2 and len(rendu.classes[1].symbole.couches) == 1
 
 
 # --- lecture ArcGIS robuste ----------------------------------------------------------------------
@@ -153,3 +190,34 @@ def test_nettoyage_des_secrets(tmp_path):
     texte = f.read_text(encoding="utf-8")
     assert "00022e68" not in texte and "abc" not in texte and "DATABASE=d" in texte
     assert not corpus.nettoyer(f)  # déjà propre
+
+
+def test_nettoyage_garde_le_xml_lisible(tmp_path):
+    """Un .qlr nettoyé reste du XML valide et ne garde pas le mot de passe entre apostrophes."""
+    import xml.etree.ElementTree as ET
+    import corpus
+    f = tmp_path / "x.qlr"
+    f.write_text("<qlr><datasource>dbname='b' host=h user='u' password='secret1' table=\"s\".\"t\"</datasource></qlr>",
+                 encoding="utf-8")
+    assert corpus.nettoyer(f)
+    texte = f.read_text(encoding="utf-8")
+    assert "secret1" not in texte and "user='u'" in texte and "table=" in texte
+    ET.fromstring(texte)
+    # un fichier nettoyé par l'ancienne version (marqueur entre chevrons) est réparé
+    f.write_text("<qlr><datasource>user='u' password=<retiré>'secret2' key='id'</datasource></qlr>", encoding="utf-8")
+    assert corpus.nettoyer(f)
+    texte = f.read_text(encoding="utf-8")
+    assert "secret2" not in texte and "key='id'" in texte
+    ET.fromstring(texte)
+
+
+def test_regles_parent_qui_dessine_avec_niveaux_de_symboles(catalogue):
+    """Le symbole d'une règle parente, donné à plusieurs enfants, est copié : les niveaux se règlent sans erreur."""
+    regles = """type="RuleRenderer" symbollevels="1"><rules key="r">
+<rule key="a" filter="&quot;type&quot; = 1" symbol="0" label="Route">
+  <rule key="a1" filter="&quot;pont&quot; = 1" symbol="1" label="Pont"/>
+  <rule key="a2" filter="&quot;tunnel&quot; = 1" symbol="2" label="Tunnel"/>
+</rule></rules>"""
+    rendu = api.lire(_qml(regles, _aplat("0") + _aplat("1") + _aplat("2")), "essai.qml", catalogue).couches[0].rendu
+    assert rendu.niveaux and len(rendu.classes) == 3
+    assert rendu.classes[0].symbole.couches[0] is not rendu.classes[1].symbole.couches[0]

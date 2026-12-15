@@ -40,9 +40,12 @@ L'évolution est suivie dans [qualite.md](qualite.md). Le tableau détaillé ci-
 Aucun fichier .aprx ni .stylx n'a été trouvé en accès libre.
 
 **Secrets** : un seul fichier contenait un mot de passe chiffré dans une chaîne de connexion
-(`arc2qgis__lyrxtoqml/lyrx samples/migrashim.lyrx`). Il a été retiré (remplacé par `<retiré>`) ;
+(`arc2qgis__lyrxtoqml/lyrx samples/migrashim.lyrx`). Il a été retiré (remplacé par `(retiré)`) ;
 sa ligne dans `sources.json` le dit (`"modifie"`), et son `sha256` reste celui du fichier d'origine.
-Tout nouveau téléchargement passe par le même nettoyage.
+Tout nouveau téléchargement passe par le même nettoyage. Jusqu'au 15.12.2026, le marqueur était
+`<retiré>` : ses chevrons rendaient illisible le XML de 17 fichiers .qlr, et un mot de passe écrit
+entre apostrophes (`password='…'`) restait en place. `corpus.py nettoyer` repasse le nettoyage
+corrigé sur le corpus déjà téléchargé.
 
 Les fichiers de Yoann (le dossier de départ) ne sont **pas** dans `corpus/` : on les ajoute à
 l'analyse avec `--local`.
@@ -58,6 +61,9 @@ l'analyse avec `--local`.
 
 # Aller-retour QGIS → .lyrx → .qlr (sorties\corpus\rapport_qgis.md)
 .\outils\py.ps1 outils\entrainement\corpus.py analyser --sens qgis --local C:\chemin\vers\mes\fichiers
+
+# Repasser le nettoyage des secrets sur le corpus déjà téléchargé
+.\outils\py.ps1 outils\entrainement\corpus.py nettoyer
 
 # Comparer notre conversion aux paires faites à la main (sorties\corpus\paires.md)
 .\outils\py.ps1 outils\entrainement\corpus.py paires

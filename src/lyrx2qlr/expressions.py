@@ -10,7 +10,13 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from . import syntaxe
 from .rapport import Rapport
+
+# Une condition (comparaison, ET, OU, IN, IS NULL, LIKE, CASE) : les règles de texte n'y suffisent pas.
+# Formes Arcade écrites par l'analyse en arbre (syntaxe.py) : relues par elle.
+_ARCADE_ARBRE = re.compile(r"\b(?:Concatenate\s*\(\s*\[|DefaultValue\s*\(|Includes\s*\(|IsEmpty\s*\(|Find\s*\(|Mid\s*\()|==|&&")
+_CONDITION = re.compile(r"(?i)\b(?:AND|OR|NOT|IN|IS|LIKE|CASE)\b|[=<>!]")
 
 
 def _proteger(texte: str, guillemets: str, barre: bool = False) -> tuple[str, list[str]]:
@@ -70,6 +76,11 @@ class Traducteur:
     def __init__(self, catalogue, rapport: Rapport):
         self.cat = catalogue.expressions
         self.rapport = rapport
+        self.arcade = syntaxe.Arcade(self.cat.get("fonctions_arcade", {}))
+
+    def arcade_depuis_qgis(self, expression: str) -> str:
+        """Expression QGIS → Arcade par l'analyse en arbre ; lève syntaxe.ErreurSyntaxe si elle n'est pas comprise."""
+        return self.arcade.ecrire(syntaxe.lire_qgis(expression))
 
     def vers_qgis(self, texte: str, moteur: str, ou: str) -> Optional[str]:
         """Expression ArcGIS (moteur VBScript, Python, Arcade ou SQL) → expression QGIS."""
@@ -85,6 +96,14 @@ class Traducteur:
             if m:
                 champ = next(g for g in m.groups() if g)
                 return '"' + champ.replace('"', '""') + '"'
+        if moteur == "Arcade" and (_ARCADE_ARBRE.search(texte) or any(re.search(m, texte) for m in regles.get("a_verifier", []))):
+            try:
+                resultat = syntaxe.ecrire_qgis(self.arcade.lire(texte))
+            except syntaxe.ErreurSyntaxe:
+                pass
+            else:
+                self.rapport.info(ou, f"Expression Arcade traduite : {texte!r} → {resultat!r}.")
+                return resultat
         barre = bool(regles.get("barre_oblique"))
         protege, litteraux = _proteger(texte, regles.get("chaines", "\""), barre)
         if regles.get("champ_litteral"):
@@ -112,6 +131,15 @@ class Traducteur:
             # un guillemet dans le nom est doublé, comme dans les autres textes écrits
             return modele.format(champ=champ.replace('"', '""')), cible
         protege, litteraux = _proteger(expression, regles.get("chaines_qgis", "'"), True)
+        if cible == "Arcade" and (_CONDITION.search(re.sub(r'"(?:[^"]|"")*"', "", protege))
+                                  or any(re.search(m, expression) for m in regles.get("a_verifier", []))):
+            try:
+                resultat = self.arcade_depuis_qgis(expression)
+            except syntaxe.ErreurSyntaxe:
+                pass
+            else:
+                self.rapport.info(ou, f"Expression QGIS traduite en Arcade : {expression!r} → {resultat!r}.")
+                return resultat, cible
         # les noms de champs QGIS entre guillemets doubles ne sont pas des textes : on les a laissés dans « protege »
         for r in regles.get("regles", []):
             protege = re.sub(r["motif"], r["remplace"], protege)

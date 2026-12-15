@@ -447,8 +447,58 @@ def test_authentification_base_sans_utilisateur_gardee(catalogue):
     assert relu.couches[0].source.connexion["authentification"] == "base"
 
 
+def test_port_sans_serveur_garde(catalogue):
+    """QGIS : « port=5432 » sans « host » (serveur local) ; le port survit à l'aller-retour par ArcGIS."""
+    qlr = ('<qlr><maplayers><maplayer type="vector" geometry="Line"><id>c1</id><layername>v</layername>'
+           '<provider>postgres</provider><datasource>dbname=\'geo\' port=5432 key=\'id\' '
+           'table="sig"."vecteurs" (geom) sql=</datasource></maplayer></maplayers></qlr>')
+    doc = api.lire(qlr.encode(), "x.qlr", catalogue)
+    assert doc.couches[0].source.connexion.get("port") == "5432"
+    relu = api.lire(api.ecrire(doc, ".lyrx", catalogue), "x.lyrx", catalogue)
+    assert relu.couches[0].source.connexion.get("port") == "5432"
+    assert not relu.couches[0].source.connexion.get("hote")
+
+
 def test_etiquettes_activees_sans_regle(catalogue):
     qml = (b'<qgis labelsEnabled="1"><renderer-v2 type="singleSymbol"><symbols><symbol type="marker" name="0">'
            b'<layer class="SimpleMarker"/></symbol></symbols></renderer-v2>'
            b'<labeling type="rule-based"><rules key="{x}"/></labeling></qgis>')
     assert api.lire(qml, "x.qml", catalogue).couches[0].etiquettes_actives is False
+
+
+@pytest.mark.parametrize("qgis, arcade", [
+    ('"a" = 1 AND ("b" <> \'x\' OR "c" IS NOT NULL)', '$feature.a == 1 && ($feature.b != "x" || !IsEmpty($feature.c))'),
+    ('"code" NOT IN (\'A\', \'B\')', '!Includes(["A", "B"], $feature.code)'),
+    ('substr("artcode", 1, 3) = \'510\'', 'Mid($feature.artcode, 0, 3) == "510"'),
+    ('lower("nom") LIKE \'abc%\'', 'Find("abc", Lower($feature.nom)) == 0'),
+    ('"nom" LIKE \'%rue\'', 'Right($feature.nom, 3) == "rue"'),
+    ('NOT "x" = \'l\'\'eau\'', '!($feature.x == "l\'eau")'),
+    ('CASE WHEN "n" > 10 THEN \'grand\' ELSE \'petit\' END', 'When($feature.n > 10, "grand", "petit")'),
+    ('"nom de champ" || \' \' || "b"', 'Concatenate([$feature["nom de champ"], " ", $feature.b])'),
+])
+def test_conditions_qgis_arcade_aller_retour(catalogue, qgis, arcade):
+    from lyrx2qlr import syntaxe
+    from lyrx2qlr.expressions import Traducteur
+    t = Traducteur(catalogue, Rapport())
+    assert t.arcade_depuis_qgis(qgis) == arcade
+    assert syntaxe.ecrire_qgis(t.arcade.lire(arcade)) == qgis
+
+
+def test_condition_non_comprise_garde_l_ancienne_traduction(catalogue):
+    from lyrx2qlr.expressions import Traducteur
+    rapport = Rapport()
+    texte, _ = Traducteur(catalogue, rapport).depuis_qgis("$area > 10 AND \"a\" = 1", "Arcade", "x")
+    assert texte  # traduction par les règles de texte, comme avant
+
+
+def test_propriete_definie_par_les_donnees_signalee(catalogue):
+    """Un décalage « "largeur" / 2 » défini par les données n'est pas converti : le rapport le dit."""
+    qml = (b'<qgis><renderer-v2 type="singleSymbol"><symbols><symbol type="line" name="0">'
+           b'<layer class="SimpleLine"><Option type="Map"><Option name="line_width" value="0.5" type="QString"/></Option>'
+           b'<data_defined_properties><Option type="Map"><Option name="name" value="" type="QString"/>'
+           b'<Option name="properties" type="Map"><Option name="offset" type="Map">'
+           b'<Option name="active" value="true" type="bool"/><Option name="expression" value="&quot;largeur&quot; / 2" type="QString"/>'
+           b'<Option name="type" value="3" type="int"/></Option></Option></Option></data_defined_properties>'
+           b'</layer></symbol></symbols></renderer-v2></qgis>')
+    r = api.convertir(qml, "x.qml", catalogue)
+    assert any(e.niveau == "perte" and "« offset »" in e.message and '"largeur" / 2' in e.message for e in r.rapport.entrees)

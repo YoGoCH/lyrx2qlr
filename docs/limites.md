@@ -59,9 +59,9 @@ chaleur, diagrammes, dictionnaire, variables visuelles de taille, de couleur ou 
 selon un champ, rotation 3D ou au hasard, normalisation. La rotation selon un champ (axe Z) est
 convertie, voir « À savoir ».
 
-**Méthodes de rendu QGIS** : ensemble de règles complexes (seul le premier symbole est repris ;
-les règles simples, une valeur par règle sur un même champ, deviennent des valeurs uniques),
-carte de chaleur, déplacement et agrégation de points, polygones inversés, 2,5 D,
+**Méthodes de rendu QGIS** : ensemble de règles dont un filtre n'est pas compris (géométrie
+`$area`, variables `@…`, tableaux, fonctions sans équivalent Arcade : seul le premier symbole est
+repris), carte de chaleur, déplacement et agrégation de points, polygones inversés, 2,5 D,
 entités fusionnées.
 
 **Symboles** :
@@ -150,7 +150,16 @@ requêtes de page, couches raster, couches de groupe avec effets.
   valeur de classe contient alors « � » et ne correspond plus à rien dans ArcGIS. Le rapport le
   signale : ajouter un .cpg (UTF-8 ou latin-1) au shapefile et refaire la symbologie dans QGIS.
 - **Expressions** : les plus simples (champs, concaténations, majuscules…) sont traduites
-  par les règles de `expressions.json`. Les autres sont recopiées et marquées « à vérifier ».
+  par les règles de `expressions.json`. Les conditions (=, AND, OR, NOT, IN, IS NULL, LIKE simple,
+  CASE WHEN, substr, lower…) sont lues en arbre par `syntaxe.py` et traduites en Arcade dans les
+  deux sens (`When`, `Includes`, `IsEmpty`, `Find`, `Mid`). Les autres sont recopiées et marquées
+  « à vérifier ».
+- **Ensemble de règles QGIS** (depuis la v1.12.0) : il devient des valeurs uniques sur une
+  expression Arcade `When(condition 1, "classe 1", condition 2, "classe 2", …)`. Les règles
+  imbriquées sont jointes par AND, une règle « ELSE » prend la condition de sa parente, une règle
+  parente qui dessine donne son symbole à ses enfants, une règle décochée est omise. Différences
+  annoncées : une entité qui répond à plusieurs règles ne reçoit que le symbole de la première
+  (QGIS les dessine toutes) ; les échelles de visibilité propres à une règle ne sont pas reprises.
 - **Vérification dans ArcGIS Pro** (lot 2, ArcGIS Pro 3.7, novembre 2026) : les .lyrx produits
   à partir de tous les fichiers de test sont ouverts et réenregistrés par ArcGIS, et dessinés à
   côté de l'original. Voir [lot2.md](lot2.md). Les dessins ne seront jamais identiques au

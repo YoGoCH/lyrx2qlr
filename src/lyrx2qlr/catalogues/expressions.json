@@ -8,6 +8,13 @@
     "« barre_oblique » : le langage échappe un caractère par une barre oblique inverse (\\' dans un texte) ; vrai aussi pour QGIS. Sinon, un guillemet échappé est écrit doublé.",
     "« champ_litteral » : écriture d'un nom de champ sous forme de texte ({litteral}), par exemple $feature[\"nom\"] en Arcade ; il redevient un champ QGIS."
   ],
+  "fonctions_arcade": {
+    "_doc": "Fonctions QGIS et leur équivalent Arcade, pour l'analyse en arbre des conditions (syntaxe.py : règles QGIS → When(), CASE, filtres). substr, concat, LIKE, IN, IS NULL et CASE sont traités à part.",
+    "lower": "Lower", "upper": "Upper", "trim": "Trim", "round": "Round", "abs": "Abs",
+    "left": "Left", "right": "Right", "length": "Count", "floor": "Floor", "ceil": "Ceil",
+    "coalesce": "DefaultValue", "to_string": "Text", "to_real": "Number", "replace": "Replace",
+    "max": "Max", "min": "Min"
+  },
   "vers_qgis": {
     "VBScript": {
       "chaines": "\"",

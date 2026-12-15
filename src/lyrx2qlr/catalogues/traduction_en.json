@@ -86,7 +86,12 @@
     "Borne inférieure de la première classe absente du .lyrx : fixée à {0}.": "Lower bound of the first class missing from the .lyrx: set to {0}.",
     "Vérifier la première classe dans QGIS.": "Check the first class in QGIS.",
 
-    "Ensemble de règles QGIS (une valeur par règle sur « {0} ») converti en valeurs uniques.": "QGIS rule-based renderer (one value per rule on “{0}”) converted to unique values.",
+    "Ensemble de règles QGIS converti en valeurs uniques sur une expression (When en Arcade) : une entité qui répond à plusieurs règles ne reçoit que le symbole de la première, alors que QGIS dessine toutes les règles qui conviennent.": "QGIS rule-based renderer converted to unique values on an expression (When in Arcade): a feature that matches several rules only gets the symbol of the first one, whereas QGIS draws every matching rule.",
+    "Propriété « {0} » définie par les données dans QGIS ({1}) : non convertie, la valeur fixe est gardée.": "Property “{0}” is data-defined in QGIS ({1}): not converted, the fixed value is kept.",
+    "À refaire dans ArcGIS Pro par une expression Arcade sur la propriété du symbole.": "Redo it in ArcGIS Pro with an Arcade expression on the symbol property.",
+    "Ensemble de règles QGIS : un filtre n'a pas pu être traduit en Arcade ({0}).": "QGIS rule-based renderer: a filter could not be translated to Arcade ({0}).",
+    "Étendre syntaxe.py ou « fonctions_arcade » dans catalogues/expressions.json.": "Extend syntaxe.py or “fonctions_arcade” in catalogues/expressions.json.",
+    "Ensemble de règles QGIS (une valeur par règle sur « {0} ») converti en valeurs uniques.":"QGIS rule-based renderer (one value per rule on “{0}”) converted to unique values.",
     "Type d'étiquetage QGIS « {0} » non pris en charge.": "QGIS labeling type “{0}” not supported.",
     "Aucune couche vectorielle trouvée dans le fichier.": "No vector layer found in the file.",
     "Diagrammes non convertis.": "Diagrams not converted.",

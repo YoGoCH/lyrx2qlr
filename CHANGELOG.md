@@ -1,5 +1,34 @@
 # Journal des versions
 
+## v1.12.0 — 15 décembre 2026
+
+Les **ensembles de règles QGIS** quelconques sont convertis : c'était la perte la plus fréquente du
+corpus réel (92 fichiers QGIS sur 672). Ils deviennent, dans ArcGIS Pro, des valeurs uniques sur une
+expression Arcade `When(condition 1, "classe 1", condition 2, "classe 2", …)`.
+
+- Règles imbriquées (conditions jointes par AND), règle « ELSE », règle parente qui dessine (son
+  symbole passe sous celui de ses enfants), règle décochée (omise). Une règle « ELSE » du premier
+  niveau devient « toutes les autres valeurs ».
+- **Conditions traduites dans les deux sens** par une lecture en arbre (`syntaxe.py`) : =, <>, <, >,
+  AND, OR, NOT, IN, IS NULL, LIKE simple, CASE WHEN, substr, lower, concat, coalesce…
+  (`Includes`, `IsEmpty`, `Find`, `Mid`, `DefaultValue`, `When` en Arcade). 7 575 filtres réels sur
+  7 643 font l'aller-retour exact ; les autres gardent l'ancienne traduction, signalée.
+- Différences annoncées : une entité qui répond à plusieurs règles ne reçoit que le symbole de la
+  première (QGIS les dessine toutes) ; les échelles propres à une règle ne sont pas reprises.
+- **Propriétés « définies par les données »** d'un symbole QGIS (taille, épaisseur, couleur,
+  décalage… selon un champ) : elles étaient ignorées sans le dire ; le rapport les signale.
+- 17 fichiers .qlr réels redeviennent lisibles : notre outil de corpus remplaçait les mots de passe
+  par `<retiré>`, ce qui cassait le XML (et laissait un mot de passe écrit entre apostrophes). Le
+  marqueur est maintenant `(retiré)` ; `corpus.py nettoyer` repasse le nettoyage.
+- Divers : une connexion PostgreSQL sans serveur mais avec un port garde son port ; le message des
+  tailles en unités de carte garde ses virgules (et sa traduction anglaise).
+- Outils de dessin (lot 2) : ArcGIS Pro dessine les données fabriquées dans leur propre système de
+  coordonnées et sans la plage d'échelles de la couche (il dessinait une carte blanche).
+- Vérifié : 567 tests ; corpus réel (615 .lyrx, 672 fichiers QGIS dont 669 convertis, 492 sans
+  perte) sans erreur interne ni aller-retour instable ; boucle d'entraînement (graine 16) sans
+  écart silencieux ; fichiers relus par ArcGIS Pro 3.7 sans rien effacer ; données fictives
+  dessinées par QGIS et ArcGIS Pro.
+
 ## v1.11.1 — 12 décembre 2026
 
 Les allers-retours instables trouvés dans le corpus élargi sont corrigés : 0 dans chaque sens

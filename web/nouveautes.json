@@ -2,6 +2,17 @@
   "_doc": "Nouveautés affichées sur la page. Textes écrits à la main (la plus récente en tête) ; « ajouts » est calculé par outils/nouveautes.py.",
   "versions": [
     {
+      "version": "1.12.0",
+      "date": "2026-12-15",
+      "fr": "Les ensembles de règles de QGIS (règles imbriquées, ELSE, IN, IS NULL, LIKE…) deviennent des valeurs uniques dans ArcGIS Pro, avec leurs conditions traduites en Arcade.",
+      "en": "QGIS rule-based styles (nested rules, ELSE, IN, IS NULL, LIKE…) become unique values in ArcGIS Pro, with their conditions translated to Arcade.",
+      "ajouts": {
+        "modele": 2,
+        "catalogues": 13,
+        "regles": 0
+      }
+    },
+    {
       "version": "1.11.1",
       "date": "2026-12-12",
       "fr": "Flèches, demi-cercles et demi-carrés de QGIS, classes ouvertes ou masquées, sources en requête SQL : tous les allers-retours des fichiers réels sont maintenant stables.",
