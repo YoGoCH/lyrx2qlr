@@ -3,6 +3,7 @@
     "Unités de longueur. Les longueurs neutres sont en points typographiques (pt), l'unité native d'ArcGIS Pro.",
     "« vers_points » : combien de points vaut 1 unité QGIS. null = unités de carte : converties à l'échelle de référence de la couche (« metre_carte_vers_points » ÷ dénominateur), ou gardées telles quelles sans plage de visibilité.",
     "« metre_carte_vers_points » : points que fait 1 m sur le terrain à l'échelle 1:1 (1 000 mm × 2,8346 pt/mm).",
+    "« trait_fin_points » : épaisseur écrite pour un trait d'épaisseur 0 dans QGIS, que QGIS dessine sur un pixel (propriétés « qgis_zero_trait_fin ») ; ArcGIS Pro ne dessinerait rien. « trait_invisible_qgis_mm » : à l'inverse, épaisseur écrite dans QGIS pour un trait d'épaisseur nulle d'ArcGIS (qui ne dessine rien ; vérifié : QGIS ne dessine aucun pixel).",
     "« qgis_sortie » : unité écrite dans les .qlr (MM = millimètres, Point = points). « decimales » : arrondi des valeurs écrites."
   ],
   "metre_carte_vers_points": 2834.645669291339,
@@ -20,6 +21,8 @@
     "MetersInMapUnits": null,
     "RenderMetersInMapUnits": null
   },
+  "trait_fin_points": 0.75,
+  "trait_invisible_qgis_mm": 0.0001,
   "qgis_sortie": "MM",
   "qgis_defaut_si_absente": "MM",
   "decimales": 4

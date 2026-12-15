@@ -522,7 +522,14 @@ def _qgis_vers_pivot(conv: Convertisseur, p: dict, lire: Lecteur, deja: dict, ou
         x = _nombre(brut)
         if x is None:
             return None
-        return _arrondi(conv.vers_points(x * facteur, lire(p["qgis_unite"]) if p.get("qgis_unite") else "Point", ou), 6)
+        if x == 0 and p.get("qgis_zero_trait_fin"):
+            fin = conv.cat.unites.get("trait_fin_points", 0.75)
+            conv.rapport.info(ou, f"Épaisseur 0 dans QGIS (le trait le plus fin, sur un pixel) : écrite {_texte_nombre(fin)} pt.")
+            return fin
+        points = _arrondi(conv.vers_points(x * facteur, lire(p["qgis_unite"]) if p.get("qgis_unite") else "Point", ou), 6)
+        if p.get("qgis_zero_trait_fin") and 0 < points < 0.001:
+            return 0.0  # trait invisible écrit pour une épaisseur nulle d'ArcGIS (voir ecrire_qgis)
+        return points
     if t == "longueurs":
         try:
             valeurs = [float(x) for x in re.split(r"[;,]", str(brut)) if x.strip()]
@@ -625,6 +632,10 @@ def ecrire_qgis(conv: Convertisseur, proprietes: list[dict], props: dict, sortie
             texte = conv.couleur_pivot_vers_qgis(valeur)
         elif t == "longueur":
             texte, unite = conv.depuis_points(float(valeur) * facteur)
+            if p.get("qgis_zero_trait_fin") and float(texte) == 0:
+                # 0 dans QGIS = trait d'un pixel ; un trait d'épaisseur nulle (ArcGIS) ne dessine rien.
+                texte = _texte_nombre(conv.cat.unites.get("trait_invisible_qgis_mm", 0.0001), 6)
+                unite = "MM"
         elif t == "longueurs":
             unite = conv.cat.unites["qgis_sortie"]
             texte = ";".join(conv.depuis_points(float(x))[0] for x in valeur)

@@ -109,6 +109,21 @@ requêtes de page, couches raster, couches de groupe avec effets.
 - **Retrait des marqueurs aux extrémités** (ArcGIS « positions relatives » avec un retrait depuis le
   début et la fin) : devient le « Décalage le long de la ligne » de QGIS, qui n'a qu'une valeur
   pour les deux bouts (un retrait différent est averti).
+- **Propriétés calculées pour chaque entité** (v1.13.0) : une taille, une épaisseur ou une couleur
+  « définie par les données » dans QGIS devient, dans ArcGIS Pro, une propriété du symbole reliée à
+  une expression Arcade (« Autoriser les connexions de propriétés de symbole »), et inversement.
+  Sont converties : une longueur donnée par un champ ou une expression (unité convertie en points),
+  l'assistant de taille de QGIS (linéaire, surface, Flannery, exponentielle ; cercles
+  proportionnels) et l'assistant de rampe de couleurs (dégradé, continu ou discret). La première
+  ligne de l'expression Arcade, `// lyrx2qlr {…}`, garde les réglages de l'assistant pour le retour
+  vers QGIS. Restent signalés, non convertis : les décalages, angles de remplissage et autres
+  propriétés, une couleur calculée par une expression quelconque, une expression Arcade écrite à la
+  main sur plusieurs lignes, une taille en unités de carte.
+- **Trait d'épaisseur 0** dans QGIS (trait d'un pixel, pour une ligne ou le contour d'un marqueur
+  simple) : ArcGIS Pro ne dessinerait rien ; il reçoit un trait de 0,75 pt (un pixel à l'écran).
+- **Marqueur au centre d'une surface trouée** : QGIS calcule le centre sans tenir compte des trous,
+  ArcGIS Pro (« centre de gravité ») en tient compte ; le marqueur se déplace un peu. Une surface
+  coupée par le bord de la carte : QGIS place le marqueur au centre de la partie visible.
 
 - **Polices ESRI** : 29 caractères de « ESRI Default Marker » (les plus courants : ronds,
   carrés, triangles, polygones pleins ou creux, croix, étoiles) sont remplacés par des formes

@@ -5,7 +5,7 @@ import copy
 import json
 from typing import Optional
 
-from . import chemins, sources
+from . import chemins, dynamiques, sources
 from .catalogue import Catalogue
 from .ecriture_qlr import identifiant
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole
@@ -41,6 +41,7 @@ class EcrivainLyrx:
         self.conv = Convertisseur(catalogue, rapport)
         self._niveaux: Optional[set[int]] = None  # niveaux de dessin rencontrés (couche dessinée par niveaux)
         self._profondeur = 0  # 0 : symbole d'une classe ; 1 et plus : sous-symbole
+        self._remplacements: Optional[list] = None  # « primitiveOverrides » du symbole en cours d'écriture
 
     def ecrire(self, doc: Document) -> bytes:
         ecr = self.cat.formats["lyrx"]["ecriture"]
@@ -189,7 +190,14 @@ class EcrivainLyrx:
     def reference(self, symbole: Optional[Symbole], geometrie: str, ou: str) -> Optional[dict]:
         if symbole is None:
             return None
-        return {"type": "CIMSymbolReference", "symbol": self.symbole(symbole, ou)}
+        avant, self._remplacements = self._remplacements, []
+        try:
+            ref = {"type": "CIMSymbolReference", "symbol": self.symbole(symbole, ou)}
+            if self._remplacements:
+                ref["primitiveOverrides"] = self._remplacements
+        finally:
+            self._remplacements = avant
+        return ref
 
     def symbole(self, symbole: Symbole, ou: str) -> dict:
         type_cim = self.cat.genre(symbole.genre)["lyrx"]
@@ -237,7 +245,36 @@ class EcrivainLyrx:
                 mp = copy.deepcopy(p["lyrx"].get("modele") or {"type": p["lyrx"]["type"]})
                 ecrire_lyrx(self.conv, p.get("proprietes", []), cs.placement.props, mp, ou + " > placement")
                 objet["markerPlacement"] = mp
+        self._dynamiques(cs, entree, objet, ou)
         return chemins.nettoyer_facultatifs(objet)
+
+    def _dynamiques(self, cs: CoucheSymbole, entree: dict, objet: dict, ou: str) -> None:
+        """Propriétés calculées pour chaque entité → propriétés du symbole reliées à une expression Arcade."""
+        if not cs.dynamiques:
+            return
+        correspondances = dynamiques.correspondances(self.cat, cs.type)
+        definitions = {p["nom"]: p for p in entree.get("proprietes", [])}
+        for nom, dyn in cs.dynamiques.items():
+            c = correspondances.get(nom)
+            cible = (chemins.lire(objet, c["lyrx_objet"]) if c.get("lyrx_objet") else objet) if c else None
+            if c is None or not isinstance(cible, dict) or self._remplacements is None:
+                self.rapport.perte(ou, f"Propriété « {nom} » calculée pour chaque entité ({dyn.expression}) : non convertie.")
+                continue
+            try:
+                texte = dynamiques.vers_arcade(self.conv, dyn, definitions.get(nom, {}).get("type", ""), cs.props.get(nom), ou)
+            except dynamiques.NonConvertible as e:
+                self.rapport.perte(ou, f"Propriété « {c['qgis']} » définie par les données dans QGIS ({dyn.expression}) : "
+                                       f"non convertie ({e}), la valeur fixe est gardée.",
+                                   "À refaire dans ArcGIS Pro par une expression Arcade sur la propriété du symbole.")
+                continue
+            self.rapport.info(ou, f"Propriété « {c['qgis']} » définie par les données dans QGIS ({dyn.expression}) : "
+                                  "convertie en expression Arcade sur la propriété du symbole.")
+            primitive = cible.get("primitiveName") or f"lyrx2qlr_{len(self._remplacements) + 1}"
+            cible["primitiveName"] = primitive
+            cible.pop("_facultatif", None)
+            self._remplacements.append({"type": "CIMPrimitiveOverride", "primitiveName": primitive, "propertyName": c["lyrx"],
+                                        "valueExpressionInfo": {"type": "CIMExpressionInfo", "title": "lyrx2qlr",
+                                                                "expression": texte, "returnType": "Default"}})
 
     # -- étiquettes -----------------------------------------------------------------
     def ecrire_etiquette(self, k: ClasseEtiquette, geometrie: str, ou: str) -> dict:

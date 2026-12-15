@@ -1,5 +1,30 @@
 # Journal des versions
 
+## v1.13.0 — 15 décembre 2026
+
+Les **propriétés calculées pour chaque entité** sont converties : une taille, une épaisseur ou une
+couleur « définie par les données » dans QGIS devient, dans ArcGIS Pro, une propriété du symbole
+reliée à une expression Arcade (« primitiveOverrides »), et inversement. Le cas de départ : un .qlr
+d'évolution de la population (cercles proportionnels au centre des communes, contour gris selon le
+type d'espace), où ArcGIS Pro dessinait tous les cercles de la même taille.
+
+- Converties : une longueur donnée par un champ ou une expression (unité convertie en points),
+  l'assistant de taille de QGIS (linéaire, surface, Flannery, exponentielle) et l'assistant de
+  rampe de couleurs (dégradé continu ou discret, avec ses arrêts). La première ligne de l'expression
+  Arcade, `// lyrx2qlr {…}`, garde les réglages de l'assistant : le retour vers QGIS le retrouve tel
+  quel. ArcGIS Pro accepte les couleurs « #rrggbb », « rgb(…) » et « rgba(…) », pas « r,v,b » (essayé).
+- Restent signalées : les expressions sans équivalent Arcade (`@map_scale`, `if(…)`…), les autres
+  propriétés (décalage, caractère…), une couleur calculée par une expression quelconque. Une
+  expression reliée à une propriété dans un .lyrx était ignorée sans le dire : le rapport la signale.
+- **Trait d'épaisseur 0** : QGIS le dessine sur un pixel, ArcGIS Pro ne dessine rien. ArcGIS reçoit
+  0,75 pt (un pixel) ; à l'inverse, QGIS reçoit 0,0001 mm (mesuré : aucun pixel dessiné).
+- **Classe dont la borne supérieure vaut 0** dans un .lyrx (« -0,3 à 0 ») : ArcGIS n'écrit pas les
+  nombres nuls ; la classe était écartée, elle est gardée (17 fichiers du corpus réel).
+- Vérifié : 586 tests ; corpus réel (615 .lyrx, 672 fichiers QGIS dont 669 convertis, 498 sans
+  perte) sans erreur interne ni aller-retour instable ; boucle d'entraînement (graine 18) sans
+  écart silencieux ; fichier relu par ArcGIS Pro 3.7 sans rien effacer ; données fictives
+  (communes inventées du district d'Aigle) dessinées par QGIS et ArcGIS Pro : concordantes.
+
 ## v1.12.0 — 15 décembre 2026
 
 Les **ensembles de règles QGIS** quelconques sont convertis : c'était la perte la plus fréquente du

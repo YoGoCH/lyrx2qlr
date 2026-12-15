@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import sources
+from . import dynamiques, sources
 from .catalogue import DOSSIER_MODELES, Catalogue
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole, rotation_vers_qgis
 from .proprietes import Convertisseur, ProprietesXml, ecrire_qgis
@@ -278,6 +278,7 @@ class EcrivainQlr:
         ecrire_qgis(self.conv, entree.get("proprietes", []), cs.props, props, ou)
         couche = _couche_symbole(entree["qgis"]["classe"], cs.actif, cs.niveau)
         _option_map(couche, props)
+        self._dynamiques(cs, entree, couche, ou)
         if entree.get("sous_symbole"):
             sous = cs.sous_symbole or _symbole_vide(entree["sous_symbole"]["genre"])
             periode = cs.props.get(entree["sous_symbole"].get("qgis_decalage_dans") or "")
@@ -290,6 +291,19 @@ class EcrivainQlr:
             couche.append(self.ecrire_symbole(sous, nom_sous, ou + " > sous-symbole"))
         return couche
 
+    def _dynamiques(self, cs: CoucheSymbole, entree: dict, couche: ET.Element, ou: str) -> None:
+        """Propriétés calculées pour chaque entité → propriétés définies par les données de QGIS."""
+        if not cs.dynamiques:
+            return
+        correspondances = dynamiques.correspondances(self.cat, cs.type)
+        definitions = {p["nom"]: p for p in entree.get("proprietes", [])}
+        for nom, dyn in cs.dynamiques.items():
+            c = correspondances.get(nom)
+            if c is None:
+                self.rapport.perte(ou, f"Propriété « {nom} » calculée pour chaque entité ({dyn.expression}) : non convertie.")
+                continue
+            dynamiques.vers_qgis(self.conv, couche, c["qgis"], dyn, definitions.get(nom, {}).get("type", ""))
+
     def _poser_rotation(self, couche: ET.Element) -> None:
         """Angle défini par les données (rotation selon un champ). QGIS remplace alors l'angle propre
         du marqueur : on l'ajoute à l'expression, comme le fait QGIS lui-même."""
@@ -297,13 +311,10 @@ class EcrivainQlr:
         expression = self._rotation
         if float(angle or 0):
             expression = f"({expression}) + {angle}"
-        props = ET.SubElement(ET.SubElement(couche, "data_defined_properties"), "Option", type="Map")
-        ET.SubElement(props, "Option", name="name", value="", type="QString")
-        carte = ET.SubElement(ET.SubElement(props, "Option", name="properties", type="Map"), "Option", name="angle", type="Map")
+        carte = ET.SubElement(dynamiques.carte_proprietes_qgis(couche), "Option", name="angle", type="Map")
         ET.SubElement(carte, "Option", name="active", value="true", type="bool")
         ET.SubElement(carte, "Option", name="expression", value=expression, type="QString")
         ET.SubElement(carte, "Option", name="type", value="3", type="int")
-        ET.SubElement(props, "Option", name="type", value="collection", type="QString")
         self._rotations_posees += 1
 
     def _enveloppe(self, marqueurs: list[CoucheSymbole], genre: str, nom_sous: str, ou: str) -> ET.Element:
@@ -321,7 +332,8 @@ class EcrivainQlr:
         ecrire_qgis(self.conv, entree.get("proprietes", []), props_placement, props, ou)
         couche = _couche_symbole(entree["qgis"]["classe"], marqueurs[0].actif, marqueurs[0].niveau)
         _option_map(couche, props)
-        sous = Symbole(genre="point", couches=[CoucheSymbole(type=m.type, props=m.props, actif=m.actif) for m in marqueurs])
+        sous = Symbole(genre="point", couches=[CoucheSymbole(type=m.type, props=m.props, actif=m.actif, dynamiques=m.dynamiques)
+                                                         for m in marqueurs])
         couche.append(self.ecrire_symbole(sous, nom_sous, ou + " > marqueur"))
         return couche
 

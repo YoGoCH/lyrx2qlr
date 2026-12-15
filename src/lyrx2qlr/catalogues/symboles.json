@@ -52,7 +52,7 @@
       "qgis": {"classe": "SimpleLine", "fixe": {"line_style": "solid"}},
       "proprietes": [
         {"nom": "couleur", "type": "couleur", "lyrx": "color", "qgis": "line_color", "defaut": [0, 0, 0, 255]},
-        {"nom": "largeur", "type": "longueur", "lyrx": "width", "qgis": "line_width", "qgis_unite": "line_width_unit", "defaut": 1},
+        {"nom": "largeur", "type": "longueur", "lyrx": "width", "qgis": "line_width", "qgis_unite": "line_width_unit", "defaut": 1, "qgis_zero_trait_fin": true},
         {"nom": "extremite", "type": "liste", "liste": "extremites_ligne", "lyrx": "capStyle", "qgis": "capstyle", "defaut": "rond"},
         {"nom": "jointure", "type": "liste", "liste": "jointures_ligne", "lyrx": "joinStyle", "qgis": "joinstyle", "defaut": "rond"},
         {"nom": "coupe_debut", "type": "longueur", "lyrx": "effects[type=CIMGeometricEffectCut].beginCut", "qgis": "trim_distance_start", "qgis_unite": "trim_distance_start_unit"},
@@ -96,7 +96,7 @@
         {"nom": "taille", "type": "longueur", "lyrx": "size", "qgis": "size", "qgis_unite": "size_unit", "defaut": 6},
         {"nom": "couleur", "type": "couleur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidFill].color", "qgis": "color", "defaut": [0, 0, 0, 0]},
         {"nom": "couleur_contour", "type": "couleur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].color", "qgis": "outline_color", "defaut_qgis": [35, 35, 35, 255], "qgis_si": {"outline_style": "!no"}, "qgis_si_present": {"outline_style": "solid"}, "qgis_si_absent": {"outline_style": "no"}},
-        {"nom": "largeur_contour", "type": "longueur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].width", "lyrx_proportionnel": true, "qgis": "outline_width", "qgis_unite": "outline_width_unit", "qgis_si": {"outline_style": "!no"}},
+        {"nom": "largeur_contour", "type": "longueur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].width", "lyrx_proportionnel": true, "qgis_zero_trait_fin": true, "qgis": "outline_width", "qgis_unite": "outline_width_unit", "qgis_si": {"outline_style": "!no"}},
         {"nom": "angle", "type": "angle", "lyrx": "rotation", "qgis": "angle", "qgis_sens": "horaire", "defaut": 0},
         {"nom": "decalage_x", "type": "longueur", "lyrx": "offsetX", "qgis": "offset", "qgis_composante": 0, "qgis_unite": "offset_unit"},
         {"nom": "decalage_y", "type": "longueur", "lyrx": "offsetY", "qgis": "offset", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "offset_unit"}
@@ -182,5 +182,36 @@
         "renommer": {"outline_color": "line_color", "outline_width": "line_width", "outline_width_unit": "line_width_unit", "outline_style": "line_style", "joinstyle": "joinstyle", "offset": "_deplacement", "offset_unit": "_deplacement_unit"}
       }
     ]
+  },
+  "proprietes_dynamiques": {
+    "_doc": [
+      "Propriétés « définies par les données » (QGIS) ⇄ propriétés de symbole reliées à une expression Arcade (ArcGIS Pro, « primitiveOverrides »).",
+      "Par type de couche du modèle neutre : propriété neutre → « qgis » (nom de la propriété définie par les données dans QGIS), « lyrx » (nom de la propriété dans ArcGIS) et « lyrx_objet » (chemin, depuis la couche CIM, de l'objet qui porte la propriété ; vide = la couche elle-même).",
+      "« echelles_taille_qgis » : type d'échelle (« scaleType ») de l'assistant de taille de QGIS → méthode et exposant (null = exposant lu dans le fichier).",
+      "Seules les longueurs et les couleurs sont converties ; une couleur doit venir d'une rampe de couleurs (l'assistant de QGIS)."
+    ],
+    "couches": {
+      "remplissage_uni": {"couleur": {"qgis": "fillColor", "lyrx": "Color"}},
+      "trait_uni": {"couleur": {"qgis": "outlineColor", "lyrx": "Color"}, "largeur": {"qgis": "outlineWidth", "lyrx": "Width"}},
+      "marqueur_simple": {
+        "taille": {"qgis": "size", "lyrx": "Size"},
+        "couleur": {"qgis": "fillColor", "lyrx": "Color", "lyrx_objet": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidFill]"},
+        "couleur_contour": {"qgis": "outlineColor", "lyrx": "Color", "lyrx_objet": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke]"},
+        "largeur_contour": {"qgis": "outlineWidth", "lyrx": "Width", "lyrx_objet": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke]"}
+      },
+      "marqueur_police": {
+        "taille": {"qgis": "size", "lyrx": "Size"},
+        "couleur": {"qgis": "fillColor", "lyrx": "Color", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidFill]"},
+        "couleur_contour": {"qgis": "outlineColor", "lyrx": "Color", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidStroke]"},
+        "largeur_contour": {"qgis": "outlineWidth", "lyrx": "Width", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidStroke]"}
+      },
+      "marqueur_image": {"taille": {"qgis": "size", "lyrx": "Size"}}
+    },
+    "echelles_taille_qgis": {
+      "0": {"methode": "lineaire", "exposant": 1},
+      "1": {"methode": "surface", "exposant": 0.5},
+      "2": {"methode": "flannery", "exposant": 0.57},
+      "3": {"methode": "exponentielle", "exposant": null}
+    }
   }
 }

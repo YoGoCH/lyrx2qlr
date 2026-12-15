@@ -5,7 +5,7 @@ import json
 import re
 from typing import Any, Optional
 
-from . import chemins, sources
+from . import chemins, dynamiques, sources
 from .catalogue import Catalogue
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, vide_en_aucun)
@@ -44,6 +44,7 @@ class LecteurLyrx:
         self.conv = Convertisseur(catalogue, rapport)
         self._types_effets = self._effets_connus()
         self._niveaux: Optional[dict[str, int]] = None  # dessin par niveaux de la couche en cours
+        self._remplacements: dict = {}  # « primitiveOverrides » du symbole en cours : (primitive, propriété) → objet
 
     def _effets_connus(self) -> set[str]:
         types = set()
@@ -231,10 +232,8 @@ class LecteurLyrx:
             rendu.methode = self.conv.liste_vers_pivot("methodes_classification", "lyrx", r.get("classificationMethod"), ou, "manuelle")
             bas = r.get("minimumBreak")
             for i, b in enumerate(r.get("breaks") or []):
-                if b.get("upperBound") is None:
-                    self.rapport.perte(ou, f"Classe « {b.get('label', i + 1)} » sans borne supérieure : ignorée.")
-                    continue
-                haut = _infini(float(b.get("upperBound")))
+                # ArcGIS n'écrit pas les nombres nuls : une borne supérieure absente vaut 0.
+                haut = _infini(float(b.get("upperBound") or 0))
                 bas = None if bas is None else _infini(float(bas))
                 if bas is None:
                     bas = 0.0 if haut >= 0 else haut - abs(haut)
@@ -251,6 +250,23 @@ class LecteurLyrx:
 
     # -- symboles ------------------------------------------------------------------
     def lire_symbole(self, ref: Optional[dict], ou: str) -> Optional[Symbole]:
+        if not ref or ref.get("type") != "CIMSymbolReference":
+            return self._lire_symbole(ref, ou)
+        avant = self._remplacements
+        self._remplacements = {(o.get("primitiveName"), o.get("propertyName")): o
+                               for o in ref.get("primitiveOverrides") or [] if isinstance(o, dict)}
+        try:
+            symbole = self._lire_symbole(ref, ou)
+            for (_, propriete), o in self._remplacements.items():
+                expression = (o.get("valueExpressionInfo") or {}).get("expression") or o.get("expression") or ""
+                self.rapport.perte(ou, f"Propriété « {propriete} » du symbole reliée à une expression dans ArcGIS Pro "
+                                       f"({' '.join(expression.split())[:80]}) : non convertie, la valeur fixe est gardée.",
+                                   "À refaire dans QGIS par une propriété définie par les données.")
+            return symbole
+        finally:
+            self._remplacements = avant
+
+    def _lire_symbole(self, ref: Optional[dict], ou: str) -> Optional[Symbole]:
         if not ref:
             return None
         sym = ref.get("symbol") if ref.get("type") == "CIMSymbolReference" else ref
@@ -291,12 +307,35 @@ class LecteurLyrx:
             cs.sous_symbole = self.lire_symbole(chemins.lire(sl, chemin), ou + " > sous-symbole")
         if sl.get("markerPlacement"):
             cs.placement = self.lire_placement(sl["markerPlacement"], ou)
+        self._dynamiques(cs, entree, sl, ou)
         for e in sl.get("effects") or []:
             if e.get("type") not in self._types_effets:
                 self.rapport.perte(ou, f"Effet géométrique « {e.get('type')} » non converti.",
                                    "Ajouter l'effet dans catalogues/symboles.json (propriété avec un chemin effects[type=…]).")
         self._non_utilisees(sl, utilisees | {"effects", "markerPlacement"}, ou)
         return cs
+
+    def _dynamiques(self, cs: CoucheSymbole, entree: dict, sl: dict, ou: str) -> None:
+        """Propriétés du symbole reliées à une expression Arcade → propriétés calculées pour chaque entité."""
+        if not self._remplacements:
+            return
+        definitions = {p["nom"]: p for p in entree.get("proprietes", [])}
+        for nom, c in dynamiques.correspondances(self.cat, cs.type).items():
+            cible = chemins.lire(sl, c["lyrx_objet"]) if c.get("lyrx_objet") else sl
+            primitive = cible.get("primitiveName") if isinstance(cible, dict) else None
+            o = self._remplacements.pop((primitive, c["lyrx"]), None) if primitive else None
+            if o is None:
+                continue
+            texte = (o.get("valueExpressionInfo") or {}).get("expression") or o.get("expression") or ""
+            try:
+                cs.dynamiques[nom] = dynamiques.depuis_arcade(self.conv, texte, definitions.get(nom, {}).get("type", ""), ou)
+            except dynamiques.NonConvertible as e:
+                self.rapport.perte(ou, f"Propriété « {c['lyrx']} » du symbole reliée à une expression dans ArcGIS Pro : "
+                                       f"non convertie ({e}), la valeur fixe est gardée.",
+                                   "À refaire dans QGIS par une propriété définie par les données.")
+                continue
+            self.rapport.info(ou, f"Propriété « {c['lyrx']} » du symbole reliée à une expression dans ArcGIS Pro : "
+                                  "convertie en propriété définie par les données.")
 
     def lire_placement(self, mp: dict, ou: str) -> Optional[Placement]:
         entree = self.cat.placement_par_lyrx(mp)

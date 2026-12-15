@@ -7,7 +7,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import sources, syntaxe, xml_sur
+from . import dynamiques, sources, syntaxe, xml_sur
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, rotation_depuis_qgis, vide_en_aucun)
@@ -431,10 +431,9 @@ class LecteurQlr:
             classe = couche.get("class", "")
             props = self._noms_actuels(classe, proprietes_couche_xml(couche))
             actif = couche.get("enabled", "1") != "0"
-            for nom, expression in _proprietes_definies(couche):
-                self.rapport.perte(ou_c, f"Propriété « {nom} » définie par les données dans QGIS ({expression}) : "
-                                         "non convertie, la valeur fixe est gardée.",
-                                   "À refaire dans ArcGIS Pro par une expression Arcade sur la propriété du symbole.")
+            bruts = dynamiques.proprietes_qgis(couche)
+            bruts.pop("angle", None)  # converti en rotation selon un champ (voir _lire_rotation)
+            consommees: set[str] = set()
             placement_entree = self.cat.placement_par_qgis(classe, props) if classe in enveloppes else None
             if placement_entree is not None:
                 pprops, utilisees = lire_qgis(self.conv, placement_entree.get("proprietes", []), props.get, ou_c)
@@ -446,6 +445,7 @@ class LecteurQlr:
                     cs.actif = cs.actif and actif
                     cs.niveau = _niveau(couche)
                     symbole.couches.append(cs)
+                self._dynamiques_restantes(bruts, consommees, ou_c)
                 continue
             virtuelles = [(classe, props, couche.find("symbol"))]
             for d in self.cat.decompositions:
@@ -458,8 +458,38 @@ class LecteurQlr:
                 if cs is not None:
                     cs.actif = actif
                     cs.niveau = _niveau(couche)
+                    self._dynamiques(cs, bruts, props_v, consommees, ou_c)
                     symbole.couches.append(cs)
+            self._dynamiques_restantes(bruts, consommees, ou_c)
         return symbole
+
+    def _dynamiques(self, cs: CoucheSymbole, bruts: dict, props: dict, consommees: set, ou: str) -> None:
+        """Propriétés définies par les données de la couche QGIS que la couche neutre sait porter."""
+        correspondances = dynamiques.correspondances(self.cat, cs.type)
+        if not correspondances or not bruts:
+            return
+        entree = self.cat.couche_pour_ecriture(cs.type, "qgis") or {}
+        definitions = {p["nom"]: p for p in entree.get("proprietes", [])}
+        for nom, c in correspondances.items():
+            brut = bruts.get(c["qgis"])
+            if brut is None:
+                continue
+            consommees.add(c["qgis"])
+            p = definitions.get(nom, {})
+            unite = props.get(p["qgis_unite"]) if p.get("qgis_unite") else None
+            try:
+                cs.dynamiques[nom] = dynamiques.depuis_qgis(self.conv, brut, p.get("type", ""), unite, ou)
+            except dynamiques.NonConvertible as e:
+                self.rapport.perte(ou, f"Propriété « {c['qgis']} » définie par les données dans QGIS ({brut['expression']}) : "
+                                       f"non convertie ({e}), la valeur fixe est gardée.",
+                                   "À refaire dans ArcGIS Pro par une expression Arcade sur la propriété du symbole.")
+
+    def _dynamiques_restantes(self, bruts: dict, consommees: set, ou: str) -> None:
+        for nom, brut in bruts.items():
+            if nom not in consommees:
+                self.rapport.perte(ou, f"Propriété « {nom} » définie par les données dans QGIS ({brut['expression']}) : "
+                                       "non convertie, la valeur fixe est gardée.",
+                                   "À refaire dans ArcGIS Pro par une expression Arcade sur la propriété du symbole.")
 
     def _noms_actuels(self, classe: str, props: dict) -> dict:
         """Renomme les anciennes options QGIS (« outline_color » d'un trait…) selon
@@ -548,31 +578,6 @@ class LecteurQlr:
         if reglage.find("background") is not None and reglage.find("background").get("shapeDraw") == "1":
             self.rapport.perte(f"{ou} « {nom} »", "Fond (cadre) des étiquettes non converti.")
         return ClasseEtiquette(nom=nom, filtre=filtre, props=props)
-
-
-def _proprietes_definies(couche: ET.Element) -> list[tuple[str, str]]:
-    """Propriétés « définies par les données » actives d'une couche de symbole QGIS (nom, expression),
-    sauf l'angle (converti en rotation selon un champ, voir _angle_defini)."""
-    trouvees: list[tuple[str, str]] = []
-    dd = couche.find("data_defined_properties")
-    if dd is not None:
-        for carte in dd.iter("Option"):
-            if carte.get("type") != "Map" or carte.get("name") in (None, "", "properties", "angle"):
-                continue
-            o = {x.get("name"): x.get("value") for x in carte.findall("Option")}
-            if o.get("active") != "true":
-                continue
-            texte = o.get("expression") if o.get("type") == "3" else o.get("field") if o.get("type") == "2" else None
-            if texte and texte.strip():
-                trouvees.append((carte.get("name"), " ".join(texte.split())))
-    p = {x.get("k"): x.get("v") for x in couche.findall("prop")}
-    for k, v in p.items():  # QGIS 2 : « nom_dd_active »
-        if k.endswith("_dd_active") and v == "1" and k != "angle_dd_active":
-            nom = k[:-len("_dd_active")]
-            texte = p.get(f"{nom}_dd_expression") if p.get(f"{nom}_dd_useexpr") == "1" else p.get(f"{nom}_dd_field")
-            if texte and texte.strip():
-                trouvees.append((nom, " ".join(texte.split())))
-    return trouvees
 
 
 def _angle_defini(couche: ET.Element) -> Optional[str]:

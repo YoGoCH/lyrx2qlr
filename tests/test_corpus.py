@@ -114,12 +114,15 @@ def test_nan_json_est_absent(catalogue):
     assert r.reussi
 
 
-def test_classe_sans_borne_superieure_est_signalee(catalogue):
-    couche = {"renderer": {"type": "CIMClassBreaksRenderer", "field": "pop", "breaks": [
+def test_classe_sans_borne_superieure_vaut_zero(catalogue):
+    """ArcGIS n'écrit pas les nombres nuls : une classe sans « upperBound » s'arrête à 0 (elle était écartée avant la v1.13.0)."""
+    couche = {"renderer": {"type": "CIMClassBreaksRenderer", "field": "pop", "minimumBreak": -5, "breaks": [
         {"type": "CIMClassBreak", "label": "sans borne"},
         {"type": "CIMClassBreak", "label": "ok", "upperBound": 10}]}}
     r = api.convertir(_lyrx(couche), "essai.lyrx", catalogue)
-    assert r.reussi and "sans borne" in r.rapport.en_texte()
+    assert r.reussi and "sans borne supérieure" not in r.rapport.en_texte()
+    texte = r.donnees.decode()
+    assert 'lower="-5' in texte and 'upper="0' in texte and 'upper="10' in texte
 
 
 # --- placements des marqueurs le long d'une ligne ------------------------------------------------

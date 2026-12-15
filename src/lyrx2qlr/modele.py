@@ -25,6 +25,22 @@ class Placement:
 
 
 @dataclass
+class Dynamique:
+    """Propriété calculée pour chaque entité (« définie par les données » dans QGIS, propriété reliée à une
+    expression Arcade dans ArcGIS Pro).
+
+    - expression : valeur d'entrée, en langage QGIS (un champ s'écrit "NOM") ;
+    - transformation : None (l'expression donne directement la valeur) ou l'assistant de QGIS :
+      {"sorte": "taille", "methode", "exposant", "val_min", "val_max", "min", "max", "nul"} (tailles en points)
+      ou {"sorte": "rampe", "val_min", "val_max", "arrets": [[position, couleur], …], "discret", "nul"} ;
+    - unite : sans transformation, unité QGIS de la longueur donnée par l'expression (« MM », « Point »…).
+    """
+    expression: str
+    transformation: Optional[dict] = None
+    unite: Optional[str] = None
+
+
+@dataclass
 class CoucheSymbole:
     """Une couche de symbole (aplat, trait, hachure, marqueur…)."""
     type: str
@@ -35,6 +51,8 @@ class CoucheSymbole:
     # Niveau de dessin (« niveaux de symboles ») : 0 = dessiné en premier, sous les autres niveaux.
     # None quand le rendu ne dessine pas par niveaux ; seulement sur les couches du haut d'un symbole.
     niveau: Optional[int] = None
+    # Propriétés calculées pour chaque entité : nom de la propriété neutre → Dynamique.
+    dynamiques: dict[str, Dynamique] = field(default_factory=dict)
 
 
 @dataclass

@@ -88,6 +88,8 @@ ECARTS_CONNUS = [
      "colonne de géométrie, clé, système d'une table de base : absents du .lyrx, ArcGIS les retrouve (info)"),
     (r"rendu\.(etiquette_defaut : '' avant|symbole_defaut : None avant)",
      "classe NULL sans « autres valeurs » : QGIS dessine aussi les valeurs non listées avec elle (avertissement, lot 2.1)"),
+    (r"\.dynamiques\.\w+ : \{.*\} avant, absent après",
+     "propriété définie par les données dont l'expression n'a pas d'équivalent Arcade (@map_scale, if…) : perte annoncée"),
 ]
 
 

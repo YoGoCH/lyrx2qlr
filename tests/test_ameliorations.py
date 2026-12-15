@@ -502,3 +502,132 @@ def test_propriete_definie_par_les_donnees_signalee(catalogue):
            b'</layer></symbol></symbols></renderer-v2></qgis>')
     r = api.convertir(qml, "x.qml", catalogue)
     assert any(e.niveau == "perte" and "« offset »" in e.message and '"largeur" / 2' in e.message for e in r.rapport.entrees)
+
+
+# -- propriétés calculées pour chaque entité (v1.13.0) ----------------------------------------------
+def _dd(nom, corps):
+    return (f'<data_defined_properties><Option type="Map"><Option name="name" value="" type="QString"/>'
+            f'<Option name="properties" type="Map"><Option name="{nom}" type="Map">'
+            f'<Option name="active" value="true" type="bool"/>{corps}</Option></Option>'
+            f'<Option name="type" value="collection" type="QString"/></Option></data_defined_properties>')
+
+
+_TAILLE = ('<Option name="field" value="POP" type="QString"/><Option name="transformer" type="Map"><Option name="d" type="Map">'
+           '<Option name="exponent" value="0.57" type="double"/><Option name="maxSize" value="30" type="double"/>'
+           '<Option name="maxValue" value="1000" type="double"/><Option name="minSize" value="1" type="double"/>'
+           '<Option name="minValue" value="0" type="double"/><Option name="nullSize" value="0" type="double"/>'
+           '<Option name="scaleType" value="2" type="int"/></Option><Option name="t" value="1" type="int"/></Option>'
+           '<Option name="type" value="2" type="int"/>')
+_RAMPE = ('<Option name="field" value="CENTRE" type="QString"/><Option name="transformer" type="Map"><Option name="d" type="Map">'
+          '<Option name="colorramp" type="Map"><Option name="name" value="[source]" type="QString"/><Option name="properties" type="Map">'
+          '<Option name="color1" value="242,242,242,255" type="QString"/><Option name="color2" value="82,82,82,255" type="QString"/>'
+          '<Option name="discrete" value="0" type="QString"/><Option name="rampType" value="gradient" type="QString"/>'
+          '<Option name="stops" value="0.5;255,0,0,255" type="QString"/></Option>'
+          '<Option name="type" value="gradient" type="QString"/></Option>'
+          '<Option name="maxValue" value="1" type="double"/><Option name="minValue" value="-1" type="double"/>'
+          '<Option name="nullColor" value="" type="QString"/></Option><Option name="t" value="2" type="int"/></Option>'
+          '<Option name="type" value="2" type="int"/>')
+
+
+def _qml_dynamique():
+    return ('<qgis><renderer-v2 type="singleSymbol"><symbols><symbol type="fill" name="0">'
+            '<layer class="CentroidFill"><Option type="Map"/><symbol type="marker" name="@0@0">'
+            '<layer class="SimpleMarker"><Option type="Map"><Option name="size" value="2" type="QString"/>'
+            '<Option name="size_unit" value="MM" type="QString"/><Option name="color" value="0,200,100,255" type="QString"/>'
+            '<Option name="outline_width" value="0" type="QString"/></Option>' + _dd("size", _TAILLE) + '</layer></symbol></layer>'
+            '<layer class="SimpleFill"><Option type="Map"><Option name="style" value="no" type="QString"/>'
+            '<Option name="outline_color" value="213,213,213,255" type="QString"/><Option name="outline_width" value="0.26" type="QString"/>'
+            '</Option>' + _dd("outlineColor", _RAMPE) + '</layer>'
+            '</symbol></symbols></renderer-v2></qgis>').encode()
+
+
+def test_taille_et_rampe_qgis_deviennent_des_expressions_arcade(catalogue):
+    """Cercles proportionnels (assistant de taille) et contour selon une rampe de couleurs : expressions Arcade
+    sur les propriétés du symbole, puis retour exact vers QGIS."""
+    r = api.convertir(_qml_dynamique(), "x.qml", catalogue)
+    assert r.reussi and not [e for e in r.rapport.entrees if e.niveau == "perte"]
+    j = json.loads(r.donnees)
+    ref = j["layerDefinitions"][0]["renderer"]["symbol"]
+    remplacements = {o["propertyName"]: o for o in ref["primitiveOverrides"]}
+    taille, couleur = remplacements["Size"], remplacements["Color"]
+    assert "$feature.POP" in taille["valueExpressionInfo"]["expression"]
+    assert "Pow(" in taille["valueExpressionInfo"]["expression"] and "0.57" in taille["valueExpressionInfo"]["expression"]
+    assert "rgba(" in couleur["valueExpressionInfo"]["expression"]
+    couches = ref["symbol"]["symbolLayers"]
+    noms = {c.get("primitiveName") for c in couches}
+    assert {taille["primitiveName"], couleur["primitiveName"]} <= noms
+    # Épaisseur 0 de QGIS (un pixel) : un trait fin, pas d'absence de trait.
+    marqueur = next(c for c in couches if c["type"] == "CIMVectorMarker")
+    trait = marqueur["markerGraphics"][0]["symbol"]["symbolLayers"][0]
+    assert trait["type"] == "CIMSolidStroke" and trait["width"] > 0
+    # Retour vers QGIS : l'assistant de QGIS est retrouvé tel quel.
+    doc = api.lire(r.donnees, "x.lyrx", catalogue)
+    couches_neutres = doc.couches[0].rendu.symbole_defaut.couches if doc.couches[0].rendu.symbole_defaut else \
+        doc.couches[0].rendu.classes[0].symbole.couches
+    dyn = {nom: d for c in couches_neutres for nom, d in c.dynamiques.items()}
+    assert dyn["taille"].expression == '"POP"'
+    assert dyn["taille"].transformation["methode"] == "flannery"
+    assert dyn["couleur"].transformation["arrets"][1] == [0.5, [255, 0, 0, 255]]
+    qlr = api.convertir(r.donnees, "x.lyrx", catalogue)
+    texte = qlr.donnees.decode()
+    assert 'name="scaleType" value="2"' in texte and 'name="field" value="POP"' in texte
+    assert 'name="stops" value="0.5;255,0,0,255"' in texte and 'name="minValue" value="-1"' in texte
+
+
+def test_propriete_dynamique_aller_retour_stable(catalogue):
+    doc = api.lire(_qml_dynamique(), "x.qml", catalogue)
+    _stable(doc, catalogue, ".lyrx")
+    _stable(doc, catalogue, ".qlr")
+
+
+def test_longueur_selon_une_expression(catalogue):
+    """Épaisseur d'un trait donnée par une expression en millimètres : convertie en points dans ArcGIS, puis rendue."""
+    qml = ('<qgis><renderer-v2 type="singleSymbol"><symbols><symbol type="line" name="0">'
+           '<layer class="SimpleLine"><Option type="Map"><Option name="line_width" value="0.5" type="QString"/>'
+           '<Option name="line_width_unit" value="MM" type="QString"/></Option>'
+           + _dd("outlineWidth", '<Option name="expression" value="&quot;largeur&quot; / 2" type="QString"/>'
+                                 '<Option name="type" value="3" type="int"/>') +
+           '</layer></symbol></symbols></renderer-v2></qgis>').encode()
+    r = api.convertir(qml, "x.qml", catalogue)
+    o = json.loads(r.donnees)["layerDefinitions"][0]["renderer"]["symbol"]["primitiveOverrides"][0]
+    assert o["propertyName"] == "Width"
+    assert "($feature.largeur / 2) * 2.834646" in o["valueExpressionInfo"]["expression"]
+    retour = api.convertir(r.donnees, "x.lyrx", catalogue).donnees.decode()
+    assert 'name="outlineWidth"' in retour and 'value="&quot;largeur&quot; / 2"' in retour
+
+
+def test_expression_arcade_quelconque_signalee(catalogue):
+    """Une couleur calculée par une expression Arcade écrite à la main n'est pas convertie : le rapport le dit."""
+    lyrx = {"type": "CIMLayerDocument", "layerDefinitions": [{"type": "CIMFeatureLayer", "name": "A",
+            "renderer": {"type": "CIMSimpleRenderer", "symbol": {"type": "CIMSymbolReference",
+                "symbol": {"type": "CIMPolygonSymbol", "symbolLayers": [
+                    {"type": "CIMSolidFill", "enable": True, "primitiveName": "p1",
+                     "color": {"type": "CIMRGBColor", "values": [255, 0, 0, 100]}}]},
+                "primitiveOverrides": [{"type": "CIMPrimitiveOverride", "primitiveName": "p1", "propertyName": "Color",
+                                        "valueExpressionInfo": {"type": "CIMExpressionInfo", "expression": "return $feature.COULEUR;"}}]}}}]}
+    r = api.convertir(json.dumps(lyrx).encode(), "x.lyrx", catalogue)
+    assert r.reussi
+    assert any(e.niveau == "perte" and "« Color »" in e.message for e in r.rapport.entrees)
+
+
+def test_borne_superieure_nulle_absente(catalogue):
+    """ArcGIS n'écrit pas les nombres nuls : une classe « -0,3 à 0 » n'a pas d'upperBound ; elle vaut 0."""
+    lyrx = {"type": "CIMLayerDocument", "layerDefinitions": [{"type": "CIMFeatureLayer", "name": "A",
+            "renderer": {"type": "CIMClassBreaksRenderer", "field": "X", "minimumBreak": -0.3, "breaks": [
+                {"type": "CIMClassBreak", "label": "-0.3 - 0", "symbol": None},
+                {"type": "CIMClassBreak", "label": "0 - 1", "upperBound": 1, "symbol": None}]}}]}
+    doc = api.lire(json.dumps(lyrx).encode(), "x.lyrx", catalogue)
+    classes = doc.couches[0].rendu.classes
+    assert [(c.min, c.max) for c in classes] == [(-0.3, 0.0), (0.0, 1.0)]
+
+
+def test_epaisseur_nulle_d_arcgis_reste_invisible_dans_qgis(catalogue):
+    """ArcGIS : épaisseur 0 = pas de trait. QGIS dessinerait 0 sur un pixel : il reçoit 0,0001 mm, puis le retour redonne 0."""
+    doc = Document(couches=[Couche(nom="A", geometrie="ligne", rendu=Rendu(type="unique", symbole_defaut=Symbole(
+        genre="ligne", couches=[_trait(0)])))])
+    texte = api.ecrire(doc, ".qlr", catalogue).decode()
+    assert 'name="line_width" value="0.0001"' in texte
+    relu = _stable(doc, catalogue, ".qlr")
+    rendu = relu.couches[0].rendu
+    symbole = rendu.symbole_defaut or rendu.classes[0].symbole
+    assert symbole.couches[0].props["largeur"] == 0
