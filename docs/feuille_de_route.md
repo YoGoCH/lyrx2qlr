@@ -97,7 +97,8 @@ Terminé quand : l'extension s'installe depuis le gestionnaire d'extensions de Q
 (Bandit, detect-secrets, flake8, compatibilité Qt6) : tout est passé avec la v1.8.1/1.8.2. Les
 envois se font avec `python outils/construire.py envoi ADRESSE`, qui produit
 `dist/lyrx2qlr_qgis-<version>-envoi.zip` avec la vraie adresse (le site y envoie un message de
-confirmation) ; le dépôt garde `contact@example.invalid`.
+confirmation). Depuis la v1.13.2 (18.12.2026), `metadata.txt` porte l'adresse de contact publique
+`contactpapetche@gmail.com` : le ZIP de `construire.py tout` s'envoie tel quel.
 
 ## 3. Proposer la page en anglais
 

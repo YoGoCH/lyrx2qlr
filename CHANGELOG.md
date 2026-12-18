@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.13.2 — 18 décembre 2026
+
+- L'extension QGIS donne l'adresse de contact publique de papetche, `contactpapetche@gmail.com`, demandée par
+  plugins.qgis.org (`metadata.txt`). C'est la seule adresse réelle admise dans le dépôt public :
+  `outils/verifier_depot.py` l'autorise nommément.
+- Le problème « Évolution de la population » vu au canton est confirmé : la carte ArcGIS du
+  collègue avait une échelle de référence (corrigé en v1.13.1).
+
 ## v1.13.1 — 15 décembre 2026
 
 **Essayé du 1:500 au canton entier.** Le fichier « Évolution de la population » de la v1.13.0,

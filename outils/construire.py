@@ -6,10 +6,10 @@
     python outils/construire.py tout       → les deux
     python outils/construire.py envoi ADRESSE
                                            → dist/lyrx2qlr_qgis-<version>-envoi.zip : le ZIP de l'extension
-                                             avec la vraie adresse e-mail dans metadata.txt, pour
-                                             plugins.qgis.org (qui y envoie un message de confirmation).
-                                             L'adresse n'est écrite que dans ce ZIP (dist/ est ignoré
-                                             par git) : le dépôt garde contact@example.invalid.
+                                             avec une autre adresse e-mail dans metadata.txt. Plus
+                                             nécessaire depuis la v1.13.2 : metadata.txt porte l'adresse
+                                             de contact publique (contactpapetche@gmail.com), le ZIP de « tout »
+                                             s'envoie tel quel sur plugins.qgis.org.
 
 Le cœur (src/lyrx2qlr) reste la seule source : ces copies sont produites, jamais modifiées à la main
 (elles sont ignorées par git).

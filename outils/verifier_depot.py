@@ -12,7 +12,8 @@ et par les tests (tests/test_depot.py). Il refuse :
   `exemples/fabriques`, `exemples/invalides` : cas inventés) ; le corpus (`corpus/`) reste sur le
   poste, ignoré par git ;
 - les fichiers de travail pour Claude (`CLAUDE.md`, `.claude/`) ;
-- une adresse e-mail hors des domaines d'exemple ;
+- une adresse e-mail hors des domaines d'exemple, sauf l'adresse de contact publique
+  (contactpapetche@gmail.com, décidée par Yoann le 18.12.2026 pour l'extension QGIS) ;
 - un des mots de `donnees_locales/mots_interdits.txt` (un par ligne : vrais noms de bases, de
   serveurs, d'utilisateurs… ; ce fichier n'est jamais dans le dépôt).
 """
@@ -34,6 +35,7 @@ SYMBOLOGIES_PERMISES = ("exemples/lyrx/", "exemples/qlr/", "exemples/fabriques/"
 EMAIL = re.compile(r"[\w.+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 DOMAINES_PERMIS = {"example.invalid", "example.org", "example.com", "exemple.ch", "exemple.org",
                    "anthropic.com", "users.noreply.github.com"}
+ADRESSES_PERMISES = {"contactpapetche@gmail.com"}  # contact public (metadata.txt de l'extension)
 MOTS_INTERDITS = RACINE / "donnees_locales" / "mots_interdits.txt"
 CROCHET = """#!/bin/sh
 # Installé par outils/verifier_depot.py : refuse l'envoi si un fichier privé est dans le dépôt.
@@ -75,6 +77,8 @@ def controler(fichiers: dict[str, bytes]) -> list[str]:
         texte = donnees.decode("utf-8", "replace")
         for m in EMAIL.finditer(texte):
             domaine = m.group(1).lower()
+            if m.group(0).lower() in ADRESSES_PERMISES:
+                continue
             if not any(domaine == d or domaine.endswith("." + d) for d in DOMAINES_PERMIS):
                 problemes.append(f"{chemin} : adresse e-mail « …@{m.group(1)} »")
         bas = texte.lower()
