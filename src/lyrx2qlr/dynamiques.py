@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import json
 import re
-import xml.etree.ElementTree as ET
+# Contrôle de sécurité (B405) : ce module écrit du XML et n'en lit jamais (la lecture passe par xml_sur)
+import xml.etree.ElementTree as ET  # nosec B405
 from typing import Any, Optional
 
 from . import syntaxe

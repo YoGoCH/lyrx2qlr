@@ -12,6 +12,7 @@ from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, P
 from .proprietes import Convertisseur, est_trivial, lire_lyrx
 from .rapport import Rapport
 
+
 def _symbole_de(ref: Optional[dict]) -> Optional[dict]:
     sym = (ref or {}).get("symbol") if (ref or {}).get("type") == "CIMSymbolReference" else ref
     return sym if isinstance(sym, dict) else None

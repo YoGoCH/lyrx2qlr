@@ -151,8 +151,8 @@ def regler_niveaux(rendu: Optional[Rendu]) -> None:
             else:
                 cs.niveau = None
     # Seul l'ordre des niveaux compte : 3 et 4 (QGIS) ou Level_5 et Level_7 (ArcGIS) deviennent 0 et 1.
-    rangs = {n: i for i, n in enumerate(sorted({cs.niveau for s in rendu.symboles() for cs in s.couches
-                                                 if cs.niveau is not None}))}
+    niveaux = {cs.niveau for s in rendu.symboles() for cs in s.couches if cs.niveau is not None}
+    rangs = {n: i for i, n in enumerate(sorted(niveaux))}
     for s in rendu.symboles():
         for cs in s.couches:
             if cs.niveau is not None:

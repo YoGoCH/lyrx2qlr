@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.13.3 — 18 décembre 2026
+
+- plugins.qgis.org bloquait l'extension 1.13.2 : Bandit signalait l'import de `xml.etree` dans
+  `dynamiques.py` (v1.13.0), qui n'écrit que du XML et n'en lit jamais. L'import porte la marque
+  `# nosec B405` comme les autres ; un test vérifie désormais chaque import XML du cœur, et que
+  toute lecture passe par `xml_sur`. Contrôles du site repassés en local sur le ZIP : Bandit,
+  detect-secrets et flake8 sans remarque.
+
 ## v1.13.2 — 18 décembre 2026
 
 - L'extension QGIS donne l'adresse de contact publique de papetche, `contactpapetche@gmail.com`, demandée par

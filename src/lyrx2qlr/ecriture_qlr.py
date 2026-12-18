@@ -338,8 +338,8 @@ class EcrivainQlr:
         ecrire_qgis(self.conv, entree.get("proprietes", []), props_placement, props, ou)
         couche = _couche_symbole(entree["qgis"]["classe"], marqueurs[0].actif, marqueurs[0].niveau)
         _option_map(couche, props)
-        sous = Symbole(genre="point", couches=[CoucheSymbole(type=m.type, props=m.props, actif=m.actif, dynamiques=m.dynamiques)
-                                                         for m in marqueurs])
+        sous = Symbole(genre="point", couches=[
+            CoucheSymbole(type=m.type, props=m.props, actif=m.actif, dynamiques=m.dynamiques) for m in marqueurs])
         couche.append(self.ecrire_symbole(sous, nom_sous, ou + " > marqueur"))
         return couche
 
