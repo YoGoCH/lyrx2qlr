@@ -421,6 +421,8 @@ def ecrire_lyrx(conv: Convertisseur, proprietes: list[dict], props: dict, objet:
         if p["lyrx"] in deja:
             continue
         valeur = props.get(p["nom"])
+        if valeur is None and p["type"] == "forme":
+            valeur = p.get("defaut")  # sans géométrie, ArcGIS ne dessinerait rien
         if valeur is None:
             continue
         deja.add(p["lyrx"])

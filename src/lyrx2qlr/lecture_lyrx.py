@@ -7,6 +7,7 @@ from typing import Any, Optional
 
 from . import chemins, dynamiques, sources
 from .catalogue import Catalogue
+from .marqueurs_lyrx import LecteurMarqueurs
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, vide_en_aucun)
 from .proprietes import Convertisseur, est_trivial, lire_lyrx
@@ -46,6 +47,7 @@ class LecteurLyrx:
         self._types_effets = self._effets_connus()
         self._niveaux: Optional[dict[str, int]] = None  # dessin par niveaux de la couche en cours
         self._remplacements: dict = {}  # « primitiveOverrides » du symbole en cours : (primitive, propriété) → objet
+        self._marqueurs = LecteurMarqueurs(self)
 
     def _effets_connus(self) -> set[str]:
         types = set()
@@ -283,7 +285,11 @@ class LecteurLyrx:
             return None
         symbole = Symbole(genre=genre)
         for i, sl in enumerate(reversed(sym.get("symbolLayers") or [])):
-            cs = self.lire_couche_symbole(sl, f"{ou} > couche {i + 1}")
+            ou_c = f"{ou} > couche {i + 1}"
+            if sl.get("type") == "CIMVectorMarker":  # peut donner plusieurs couches QGIS
+                symbole.couches += self._marqueurs.lire(sl, ou_c)
+                continue
+            cs = self.lire_couche_symbole(sl, ou_c)
             if cs is not None:
                 symbole.couches.append(cs)
         for e in sym.get("effects") or []:
@@ -303,28 +309,33 @@ class LecteurLyrx:
             self.rapport.avertir(ou, message)
         props, utilisees = lire_lyrx(self.conv, entree.get("proprietes", []), sl, ou)
         cs = CoucheSymbole(type=entree["pivot"], props=props, actif=bool(sl.get("enable", True)))
-        if self._niveaux is not None:
-            cs.niveau = self._niveaux.get(sl.get("name"), 0)
+        cs.niveau = self.niveau_de(sl)
         if entree.get("sous_symbole"):
             chemin = entree["sous_symbole"]["lyrx"]
             utilisees.add(chemin)
             cs.sous_symbole = self.lire_symbole(chemins.lire(sl, chemin), ou + " > sous-symbole")
         if sl.get("markerPlacement"):
             cs.placement = self.lire_placement(sl["markerPlacement"], ou)
-        self._dynamiques(cs, entree, sl, ou)
+        cs.dynamiques = self.lire_dynamiques(cs.type, sl, ou)
         for e in sl.get("effects") or []:
             if e.get("type") not in self._types_effets:
                 self.rapport.perte(ou, f"Effet géométrique « {e.get('type')} » non converti.",
                                    "Ajouter l'effet dans catalogues/symboles.json (propriété avec un chemin effects[type=…]).")
-        self._non_utilisees(sl, utilisees | {"effects", "markerPlacement"}, ou)
+        self.signaler_non_utilisees(sl, utilisees | {"effects", "markerPlacement"}, ou)
         return cs
 
-    def _dynamiques(self, cs: CoucheSymbole, entree: dict, sl: dict, ou: str) -> None:
+    def niveau_de(self, sl: dict) -> Optional[int]:
+        """Niveau de dessin d'une couche de symbole, ou None si la couche n'est pas dessinée par niveaux."""
+        return self._niveaux.get(sl.get("name"), 0) if self._niveaux is not None else None
+
+    def lire_dynamiques(self, pivot: str, sl: dict, ou: str) -> dict:
         """Propriétés du symbole reliées à une expression Arcade → propriétés calculées pour chaque entité."""
+        lues: dict = {}
         if not self._remplacements:
-            return
+            return lues
+        entree = self.cat.couche_pour_ecriture(pivot, "lyrx") or {}
         definitions = {p["nom"]: p for p in entree.get("proprietes", [])}
-        for nom, c in dynamiques.correspondances(self.cat, cs.type).items():
+        for nom, c in dynamiques.correspondances(self.cat, pivot).items():
             cible = chemins.lire(sl, c["lyrx_objet"]) if c.get("lyrx_objet") else sl
             primitive = cible.get("primitiveName") if isinstance(cible, dict) else None
             o = self._remplacements.pop((primitive, c["lyrx"]), None) if primitive else None
@@ -332,7 +343,7 @@ class LecteurLyrx:
                 continue
             texte = (o.get("valueExpressionInfo") or {}).get("expression") or o.get("expression") or ""
             try:
-                cs.dynamiques[nom] = dynamiques.depuis_arcade(self.conv, texte, definitions.get(nom, {}).get("type", ""), ou)
+                lues[nom] = dynamiques.depuis_arcade(self.conv, texte, definitions.get(nom, {}).get("type", ""), ou)
             except dynamiques.NonConvertible as e:
                 self.rapport.perte(ou, f"Propriété « {c['lyrx']} » du symbole reliée à une expression dans ArcGIS Pro : "
                                        f"non convertie ({e}), la valeur fixe est gardée.",
@@ -340,6 +351,7 @@ class LecteurLyrx:
                 continue
             self.rapport.info(ou, f"Propriété « {c['lyrx']} » du symbole reliée à une expression dans ArcGIS Pro : "
                                   "convertie en propriété définie par les données.")
+        return lues
 
     def lire_placement(self, mp: dict, ou: str) -> Optional[Placement]:
         entree = self.cat.placement_par_lyrx(mp)
@@ -360,10 +372,10 @@ class LecteurLyrx:
                 self.rapport.avertir(ou + " > placement", fins["avertissement"].format(valeur=valeur))
             elif facteur and props.get(fins["base"]) and not props.get(fins["propriete"]):
                 props[fins["propriete"]] = props[fins["base"]] * facteur
-        self._non_utilisees(mp, utilisees, ou + " > placement")
+        self.signaler_non_utilisees(mp, utilisees, ou + " > placement")
         return Placement(type=entree["pivot"], props=props)
 
-    def _non_utilisees(self, objet: dict, utilisees: set[str], ou: str) -> None:
+    def signaler_non_utilisees(self, objet: dict, utilisees: set[str], ou: str) -> None:
         for cle, valeur in objet.items():
             if cle in utilisees or self.cat.ignore("lyrx", cle) or est_trivial(valeur):
                 continue

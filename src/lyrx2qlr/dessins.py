@@ -18,6 +18,7 @@ Ce module ne connaît pas le SVG (voir svg.py). Bibliothèque standard seulement
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 DECIMALES = 3
@@ -102,6 +103,39 @@ def aplati(contour: list, morceaux: int = 6) -> list:
     return points
 
 
+def tourner(x: float, y: float, angle: float) -> tuple[float, float]:
+    """Point tourné autour de l'origine, angle en degrés antihoraires (y vers le haut)."""
+    co, si = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    return co * x - si * y, si * x + co * y
+
+
+def ecart(contours_a: list, contours_b: list, limite: int = 200) -> float:
+    """Plus grande distance entre deux tracés (sommets et milieux de chacun, comparés aux segments de l'autre).
+    Infini au-delà de « limite » points : une forme simple n'en a pas autant."""
+    a = [aplati(c, 8) for c in contours_a]
+    b = [aplati(c, 8) for c in contours_b]
+    if max(sum(len(c) for c in x) for x in (a, b)) > limite:
+        return math.inf
+    return max(_ecart_oriente(a, b), _ecart_oriente(b, a))
+
+
+def _ecart_oriente(a: list, b: list) -> float:
+    points = [p for c in a for p in c]
+    points += [[(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] for c in a for p, q in zip(c, c[1:])]
+    segments = [(p, q) for c in b for p, q in zip(c, c[1:])]
+    if not points or not segments:
+        return math.inf
+    return max(min(_distance(p, *s) for s in segments) for p in points)
+
+
+def _distance(p: list, a: list, b: list) -> float:
+    """Distance d'un point à un segment."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    carre = dx * dx + dy * dy
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / carre)) if carre else 0.0
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
 # == dessin ============================================================================================
 def graphique(genre: str, contours: list, fond: Optional[list], trait: Optional[list], largeur: float) -> Optional[dict]:
     """Graphique du dessin, coordonnées arrondies et anneaux fermés ; None s'il ne dessine rien."""
@@ -167,6 +201,29 @@ def vers_cim(dessin: list, couleur_vers_cim: Callable[[list], dict]) -> list[dic
 
 
 # == ArcGIS -> dessin ==================================================================================
+@dataclass
+class ElementCim:
+    """Un CIMMarkerGraphic lu. Sans contour, c'est un point qui porte un caractère, un marqueur ou un texte."""
+    source: dict
+    surface: bool
+    contours: list  # dans le carré de -50 à 50
+    graphiques: list = field(default_factory=list)  # du dessin neutre, avant « normaliser »
+    restes: list = field(default_factory=list)  # couches de symbole qu'un dessin ne sait pas porter
+
+
+@dataclass
+class MarqueurCim:
+    taille: float  # « size », en points : la hauteur du cadre
+    largeur: float  # du cadre, dans ses unités
+    hauteur: float
+    centre: tuple[float, float]
+    elements: list[ElementCim] = field(default_factory=list)
+
+    @property
+    def cote(self) -> float:
+        return max(self.largeur, self.hauteur)
+
+
 def depuis_cim(marqueur: dict, couleur_depuis_cim: Callable[[Any], Optional[list]]) -> tuple[list, float, list]:
     """CIMVectorMarker → (dessin, facteur, restes).
 
@@ -175,42 +232,54 @@ def depuis_cim(marqueur: dict, couleur_depuis_cim: Callable[[Any], Optional[list
       comme un point qui porte un autre marqueur ou un texte ; couches de symbole autres qu'un aplat ou un trait).
 
     Lève DessinRefuse si le marqueur est illisible."""
+    lu = analyser_cim(marqueur, couleur_depuis_cim)
+    dessin, facteur = normaliser([g for e in lu.elements for g in e.graphiques])
+    restes = [r for e in lu.elements for r in (e.restes if e.contours else [e.source])]
+    return dessin, facteur * lu.cote / lu.hauteur, restes
+
+
+def analyser_cim(marqueur: dict, couleur_depuis_cim: Callable[[Any], Optional[list]]) -> MarqueurCim:
+    """Contenu d'un CIMVectorMarker, graphique par graphique et dans l'ordre du dessin. Lève DessinRefuse s'il est illisible."""
     try:
-        return _depuis_cim(marqueur, couleur_depuis_cim)
+        return _analyser_cim(marqueur, couleur_depuis_cim)
     except DessinRefuse:
         raise
     except (TypeError, IndexError, KeyError, AttributeError, ValueError, ArithmeticError) as e:
         raise DessinRefuse("géométrie de marqueur illisible") from e
 
 
-def _depuis_cim(marqueur: dict, couleur_depuis_cim: Callable[[Any], Optional[list]]) -> tuple[list, float, list]:
+def _analyser_cim(marqueur: dict, couleur_depuis_cim: Callable[[Any], Optional[list]]) -> MarqueurCim:
     sources = marqueur.get("markerGraphics") or []
-    contours_de = [[_contour_cim(partie) for partie in _parties(g.get("geometry") or {})] for g in sources]
+    contours_de = [contours_cim(g.get("geometry") or {}) for g in sources]
     if len(sources) > MAX_GRAPHIQUES or sum(len(c) for contours in contours_de for c in contours) > MAX_POINTS:
         raise DessinRefuse("marqueur trop complexe")
     xmin, ymin, xmax, ymax = _cadre(marqueur, contours_de)
-    hauteur = ymax - ymin
-    cote = max(xmax - xmin, hauteur)
-    k = 2 * DEMI_COTE / cote
-    matrice = (k, 0, 0, k, -k * (xmin + xmax) / 2, -k * (ymin + ymax) / 2)
     taille = float(marqueur.get("size") or 0) or 10
+    lu = MarqueurCim(taille, xmax - xmin, ymax - ymin, ((xmin + xmax) / 2, (ymin + ymax) / 2))
+    k = 2 * DEMI_COTE / lu.cote
+    matrice = (k, 0, 0, k, -k * lu.centre[0], -k * lu.centre[1])
     # ArcGIS n'agrandit les traits avec le marqueur que si « scaleSymbolsProportionally » est vrai
-    par_point = k if marqueur.get("scaleSymbolsProportionally") else k * hauteur / taille
-    graphiques: list = []
-    restes: list = []
+    par_point = k if marqueur.get("scaleSymbolsProportionally") else k * lu.hauteur / taille
     for g, contours in zip(sources, contours_de):
+        element = ElementCim(g, est_surface(g.get("geometry") or {}), [[appliquer(matrice, p) for p in c] for c in contours])
+        lu.elements.append(element)
         if not contours:
-            restes.append(g)
             continue
-        geometrie = g.get("geometry") or {}
-        surface = "rings" in geometrie or "curveRings" in geometrie
-        places = [[appliquer(matrice, p) for p in contour] for contour in contours]
-        for fond, trait, epaisseur in _peintures((g.get("symbol") or {}).get("symbolLayers") or [], surface, couleur_depuis_cim, restes):
-            x = graphique("surface" if surface else "ligne", places, fond, trait, epaisseur * par_point)
+        couches = (g.get("symbol") or {}).get("symbolLayers") or []
+        for fond, trait, epaisseur in _peintures(couches, element.surface, couleur_depuis_cim, element.restes):
+            x = graphique("surface" if element.surface else "ligne", element.contours, fond, trait, epaisseur * par_point)
             if x:
-                graphiques.append(x)
-    dessin, facteur = normaliser(graphiques)
-    return dessin, facteur * cote / hauteur, restes
+                element.graphiques.append(x)
+    return lu
+
+
+def est_surface(geometrie: dict) -> bool:
+    return "rings" in geometrie or "curveRings" in geometrie
+
+
+def contours_cim(geometrie: dict) -> list:
+    """Contours d'une géométrie CIM, dans ses propres unités."""
+    return [_contour_cim(partie) for partie in _parties(geometrie)]
 
 
 def _parties(geometrie: dict) -> list:

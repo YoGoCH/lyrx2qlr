@@ -1,0 +1,236 @@
+"""ArcGIS → QGIS : marqueurs vectoriels lus en entier (formes, dessins, caractères et marqueurs imbriqués),
+angles et décalages. Tous les cas sont inventés."""
+from __future__ import annotations
+
+import json
+import math
+
+import pytest
+
+from lyrx2qlr import api, dessins, marqueurs_lyrx
+from lyrx2qlr.rapport import Rapport
+
+ROUGE, BLEU = [200, 30, 30], [20, 60, 220]
+CARRE = {"rings": [[[-2, -2], [-2, 2], [2, 2], [2, -2], [-2, -2]]]}
+PETIT = {"rings": [[[-1, -1], [-1, 1], [1, 1], [1, -1], [-1, -1]]]}
+CERCLE = {"curveRings": [[[0, 2], {"a": [[0, 2], [0, 0], 0, 1]}]]}
+
+
+def _couleur(rvb):
+    return {"type": "CIMRGBColor", "values": [*rvb, 100]}
+
+
+def _aplat(rvb=ROUGE):
+    return {"type": "CIMSolidFill", "enable": True, "color": _couleur(rvb)}
+
+
+def _trait(largeur=1.0, rvb=BLEU):
+    return {"type": "CIMSolidStroke", "enable": True, "width": largeur, "color": _couleur(rvb)}
+
+
+def _graphique(geometrie, *couches, **cles):
+    return {"type": "CIMMarkerGraphic", "geometry": geometrie, "symbol": {"type": "CIMPolygonSymbol", "symbolLayers": list(couches), **cles}}
+
+
+def _marqueur(*graphiques, **cles):
+    return {"type": "CIMVectorMarker", "enable": True, "size": 20, "anchorPointUnits": "Relative", "respectFrame": True,
+            "frame": {"xmin": -2, "ymin": -2, "xmax": 2, "ymax": 2}, "markerGraphics": list(graphiques), **cles}
+
+
+def _porteur(x, y, *couches):
+    return {"type": "CIMMarkerGraphic", "geometry": {"x": x, "y": y}, "symbol": {"type": "CIMPointSymbol", "symbolLayers": list(couches)}}
+
+
+def _caractere(**cles):
+    return {"type": "CIMCharacterMarker", "enable": True, "characterIndex": 65, "fontFamilyName": "Arial", "fontStyleName": "Regular",
+            "size": 2, "symbol": {"type": "CIMPolygonSymbol", "symbolLayers": [_aplat()]}, **cles}
+
+
+def _fichier(*couches, genre="CIMPointSymbol", **reference):
+    return json.dumps({"type": "CIMLayerDocument", "version": "3.3.0", "layerDefinitions": [{
+        "type": "CIMFeatureLayer", "name": "p", "renderer": {"type": "CIMSimpleRenderer", "symbol": {
+            "type": "CIMSymbolReference", "symbol": {"type": genre, "symbolLayers": list(couches)}, **reference}}}]}).encode()
+
+
+def _lire(*couches, catalogue, **cles):
+    rapport = Rapport()
+    doc = api.lire(_fichier(*couches, **cles), "p.lyrx", catalogue, rapport)
+    rendu = doc.couches[0].rendu
+    return (rendu.classes[0].symbole.couches if rendu.classes else []), rapport
+
+
+def _messages(rapport, niveau="perte"):
+    """Messages sur le marqueur (ceux de la source de données sont laissés de côté)."""
+    return [e.message for e in rapport.entrees if e.niveau == niveau and "symbole" in e.ou]
+
+
+# --- tout est lu --------------------------------------------------------------------------------------
+def test_tous_les_graphiques_sont_lus(catalogue):
+    """Défaut le plus grave de la v1.13 : seul le premier graphique était lu, sans rien dire."""
+    couches, rapport = _lire(_marqueur(_graphique(CARRE, _aplat()), _graphique(PETIT, _aplat(BLEU))), catalogue=catalogue)
+    assert [cs.type for cs in couches] == ["marqueur_vectoriel"]
+    assert [g["fond"] for g in couches[0].props["dessin"]] == [ROUGE + [255], BLEU + [255]]  # le premier dessous
+    assert couches[0].props["taille"] == 20 and _messages(rapport) == []
+
+
+def test_tous_les_anneaux_sont_lus(catalogue):
+    couches, _ = _lire(_marqueur(_graphique({"rings": CARRE["rings"] + PETIT["rings"]}, _aplat())), catalogue=catalogue)
+    assert len(couches[0].props["dessin"][0]["contours"]) == 2
+
+
+@pytest.mark.parametrize("geometrie, forme", [
+    (CARRE, "square"), (CERCLE, "circle"), ({"paths": [[[-2, 0], [2, 0]], [[0, -2], [0, 2]]]}, "cross"),
+    # Carré avec un sommet au milieu d'un côté, cercle en 36 segments : même dessin, donc forme simple
+    ({"rings": [[[-2, -2], [-2, 0], [-2, 2], [2, 2], [2, -2], [-2, -2]]]}, "square"),
+    ({"rings": [[[2 * math.cos(math.radians(a)), 2 * math.sin(math.radians(a))] for a in range(0, 361, 10)]]}, "circle"),
+])
+def test_forme_exacte_reste_un_marqueur_simple(catalogue, geometrie, forme):
+    couches, rapport = _lire(_marqueur(_graphique(geometrie, _trait())), catalogue=catalogue)
+    assert [(cs.type, cs.props["forme"]) for cs in couches] == [("marqueur_simple", forme)]
+    assert _messages(rapport) == []
+
+
+@pytest.mark.parametrize("geometrie", [
+    {"rings": [[[-2, -2], [-2, 2], [0, 0], [2, 2], [2, -2], [-2, -2]]]},  # cinq sommets, mais pas un pentagone
+    PETIT,  # un carré deux fois plus petit que le cadre
+    {"curveRings": [[[0, 2], {"b": [[0, -2], [3, 1], [1, -1]]}, {"b": [[0, 2], [-1, -1], [-3, 1]]}]]},
+])
+def test_forme_approchante_devient_un_dessin(catalogue, geometrie):
+    couches, _ = _lire(_marqueur(_graphique(geometrie, _aplat())), catalogue=catalogue)
+    assert [cs.type for cs in couches] == ["marqueur_vectoriel"]
+
+
+def test_cadre_plus_large_que_haut(catalogue):
+    """« size » est la hauteur du cadre : un cercle qui remplit un cadre deux fois plus large fait 40 pt, pas 20."""
+    grand = {"curveRings": [[[0, 4], {"a": [[0, 4], [0, 0], 0, 1]}]]}
+    cadre = {"xmin": -4, "ymin": -2, "xmax": 4, "ymax": 2}
+    couches, _ = _lire(_marqueur(_graphique(grand, _aplat()), frame=cadre), catalogue=catalogue)
+    assert (couches[0].type, couches[0].props["taille"]) == ("marqueur_simple", 40)
+    couches, _ = _lire(_marqueur(_graphique(CARRE, _aplat()), frame=cadre), catalogue=catalogue)
+    assert (couches[0].type, couches[0].props["taille"]) == ("marqueur_vectoriel", 40)
+
+
+def test_contenu_sans_cadre_respecte(catalogue):
+    """Sans « respectFrame », ArcGIS donne au contenu, et non au cadre, la hauteur « size »."""
+    couches, _ = _lire(_marqueur(_graphique(PETIT, _aplat()), respectFrame=False), catalogue=catalogue)
+    assert (couches[0].type, couches[0].props["forme"], couches[0].props["taille"]) == ("marqueur_simple", "square", 20)
+
+
+# --- ancrage --------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("cles, attendu", [
+    ({"anchorPoint": {"x": 0, "y": -0.5}}, (0, 10)),  # moitié de la hauteur : 10 pt vers le haut
+    ({"anchorPoint": {"x": 0, "y": -5}, "anchorPointUnits": "Absolute"}, (0, 5)),
+    ({"anchorPoint": {"x": 0, "y": -0.5}, "rotation": 90}, (-10, 0)),  # l'ancrage tourne avec le marqueur…
+    ({"anchorPoint": {"x": 0, "y": -0.5}, "rotation": 90, "offsetX": 3, "offsetY": 4}, (-7, 4)),  # … pas le décalage
+])
+def test_ancrage(catalogue, cles, attendu):
+    couches, _ = _lire(_marqueur(_graphique(CARRE, _aplat()), **cles), catalogue=catalogue)
+    props = couches[0].props
+    assert (props.get("decalage_x", 0), props.get("decalage_y", 0)) == pytest.approx(attendu)
+
+
+# --- éléments portés par un point -------------------------------------------------------------------------
+def test_caractere_dans_un_marqueur_garde_sa_place_dans_la_pile(catalogue):
+    """Un caractère entre deux formes coupe le dessin en deux couches. Échelle : 20 pt pour 4 unités de cadre."""
+    m = _marqueur(_graphique(CARRE, _aplat()), _porteur(1, 0, _caractere(rotation=10, offsetY=1)), _graphique(PETIT, _aplat(BLEU)), rotation=90)
+    couches, rapport = _lire(m, catalogue=catalogue)
+    assert [cs.type for cs in couches] == ["marqueur_vectoriel", "marqueur_police", "marqueur_vectoriel"]
+    lettre = couches[1].props
+    assert (lettre["caractere"], lettre["taille"], lettre["angle"]) == (65, 10, 100)
+    assert (lettre["decalage_x"], lettre["decalage_y"]) == pytest.approx((-5, 5))  # (5, 5) tourné d'un quart de tour
+    assert _messages(rapport) == []
+
+
+def test_marqueur_dans_un_marqueur(catalogue):
+    interne = _marqueur(_graphique({"rings": [[[0, 0], [0, 2], [1, 0], [0, 0]]]}, _aplat(BLEU)), size=2)
+    couches, rapport = _lire(_marqueur(_porteur(0, 1, interne)), catalogue=catalogue)
+    assert [(cs.type, cs.props["taille"], cs.props["decalage_y"]) for cs in couches] == [("marqueur_vectoriel", 10, 5)]
+    for _ in range(6):
+        interne = _marqueur(_porteur(0, 0, interne))
+    couches, rapport = _lire(interne, catalogue=catalogue)
+    assert any("trop profondément" in m for m in _messages(rapport))
+
+
+def test_texte_dans_un_marqueur(catalogue):
+    def texte(chaine, vertical="Center"):
+        return {"type": "CIMMarkerGraphic", "geometry": {"x": 0, "y": 0}, "textString": chaine, "symbol": {
+            "type": "CIMTextSymbol", "fontFamilyName": "Arial", "fontStyleName": "Bold", "height": 3,
+            "horizontalAlignment": "Center", "verticalAlignment": vertical, "symbol": {"type": "CIMPolygonSymbol", "symbolLayers": [_aplat()]}}}
+    couches, rapport = _lire(_marqueur(texte("P")), catalogue=catalogue)
+    props = couches[0].props
+    assert (props["caractere"], props["taille"], props["style_police"], props["couleur"]) == (ord("P"), 15, "gras", ROUGE + [255])
+    assert _messages(rapport) == [] == _messages(rapport, "avertissement")
+    assert any("non centré" in m for m in _messages(_lire(_marqueur(texte("P", "Baseline")), catalogue=catalogue)[1], "avertissement"))
+    _, rapport = _lire(_marqueur(texte("Borne du canton, numéro 12")), catalogue=catalogue)
+    assert any("« Borne du canton, num »" in m for m in _messages(rapport))
+
+
+# --- pertes annoncées --------------------------------------------------------------------------------------
+@pytest.mark.parametrize("marqueur, mot", [
+    (_marqueur(_graphique(CARRE, {**_trait(), "effects": [{"type": "CIMGeometricEffectDashes"}]})), "CIMGeometricEffectDashes"),
+    (_marqueur(_graphique(CARRE, _aplat(), effects=[{"type": "CIMGeometricEffectWave"}])), "CIMGeometricEffectWave"),
+    (_marqueur(_graphique(CARRE, _aplat()), effects=[{"type": "CIMGeometricEffectWave"}]), "CIMGeometricEffectWave"),
+    (_marqueur(_graphique(CARRE, {"type": "CIMHatchFill", "enable": True})), "CIMHatchFill"),
+    (_marqueur(_porteur(0, 0, {"type": "CIMPictureMarker", "enable": True})), "CIMPictureMarker"),
+    (_marqueur(_graphique({}, _aplat())), "sans géométrie"),
+    (_marqueur(_graphique(CARRE, _aplat()), clippingPath={"type": "CIMClippingPath", "clippingType": "Intersect", "path": PETIT}), "Découpe"),
+    (_marqueur(_graphique(CARRE, _aplat()), frame={}), "cercle de même taille"),
+    (_marqueur(_graphique({"rings": [[[0]]]}, _aplat())), "cercle de même taille"),
+])
+def test_ce_qui_n_est_pas_repris_est_une_perte(catalogue, marqueur, mot):
+    _, rapport = _lire(marqueur, catalogue=catalogue)
+    assert len(_messages(rapport)) == 1 and mot in _messages(rapport)[0]
+
+
+def test_decoupe_au_bord_du_cadre_sans_message(catalogue):
+    decoupe = {"type": "CIMClippingPath", "clippingType": "Intersect", "path": CARRE}
+    _, rapport = _lire(_marqueur(_graphique(PETIT, _aplat()), clippingPath=decoupe), catalogue=catalogue)
+    assert _messages(rapport) + _messages(rapport, "avertissement") + _messages(rapport, "info") == []
+
+
+@pytest.mark.parametrize("valeurs", [
+    {"size": "x"}, {"rotation": []}, {"anchorPoint": {"x": "a"}}, {"markerGraphics": 3}, {"markerGraphics": [None]},
+    {"markerGraphics": [{"geometry": {"rings": 5}, "symbol": {"symbolLayers": [_aplat()]}}]}, {"size": 1e308, "frame": {"ymax": 1e-300, "xmax": 1}},
+    {"clippingPath": {"path": {"rings": [[[0]]]}}}, {"offsetX": None},
+])
+def test_marqueur_malforme_ne_leve_pas(catalogue, valeurs):
+    assert api.convertir(_fichier({**_marqueur(_graphique(PETIT, _aplat())), **valeurs}), "p.lyrx", catalogue).reussi
+
+
+def test_plafond_de_points_par_fichier(catalogue, monkeypatch):
+    monkeypatch.setattr(marqueurs_lyrx, "MAX_POINTS_FICHIER", 12)
+    m = _marqueur(_graphique(PETIT, _aplat()))
+    couches, rapport = _lire(m, m, m, catalogue=catalogue)
+    assert [cs.type for cs in couches] == ["marqueur_vectoriel", "marqueur_vectoriel", "marqueur_simple"]
+    assert any("trop de points" in x for x in _messages(rapport))
+
+
+# --- placement, taille calculée, écriture -------------------------------------------------------------------
+def test_couches_d_un_marqueur_dans_la_meme_enveloppe(catalogue):
+    placement = {"type": "CIMMarkerPlacementInsidePolygon", "gridType": "Fixed", "stepX": 30, "stepY": 30}
+    m = _marqueur(_graphique(PETIT, _aplat()), _porteur(0, 0, _caractere()), markerPlacement=placement)
+    qlr = api.convertir(_fichier(m, genre="CIMPolygonSymbol"), "p.lyrx", catalogue).donnees.decode()
+    assert qlr.count('class="PointPatternFill"') == 1
+    assert qlr.index('class="SvgMarker"') < qlr.index('class="FontMarker"')
+
+
+def test_taille_calculee_suivie_par_chaque_couche(catalogue):
+    m = _marqueur(_graphique(PETIT, _aplat()), _porteur(1, 0, _caractere()), primitiveName="m", scaleSymbolsProportionally=True)
+    remplacement = {"type": "CIMPrimitiveOverride", "primitiveName": "m", "propertyName": "Size", "valueExpressionInfo": {"expression": "$feature.T"}}
+    couches, rapport = _lire(m, catalogue=catalogue, primitiveOverrides=[remplacement])
+    assert [cs.dynamiques["taille"].expression for cs in couches] == ['"T"', '("T") * 0.5']
+    assert _messages(rapport) == [] and any("position de ses éléments" in x for x in _messages(rapport, "avertissement"))
+
+
+def test_couleur_calculee_d_un_dessin_annoncee(catalogue):
+    aplat = {**_aplat(), "primitiveName": "f"}
+    remplacement = {"type": "CIMPrimitiveOverride", "primitiveName": "f", "propertyName": "Color", "valueExpressionInfo": {"expression": "$feature.C"}}
+    _, rapport = _lire(_marqueur(_graphique(PETIT, aplat)), catalogue=catalogue, primitiveOverrides=[remplacement])
+    assert any("« Color »" in x for x in _messages(rapport))
+
+
+def test_dessin_ecrit_par_lyrx2qlr_reste_un_dessin(catalogue):
+    """Un SVG de QGIS qui est un simple carré doit revenir en SVG, pas en marqueur simple."""
+    m = _marqueur(*dessins.vers_cim([dessins.graphique("surface", [[[-50, -50], [-50, 50], [50, 50], [50, -50]]], ROUGE + [255], None, 0)],
+                                    lambda c: _couleur(c[:3])), scaleSymbolsProportionally=True, frame={"xmin": -50, "ymin": -50, "xmax": 50, "ymax": 50})
+    assert _lire(m, catalogue=catalogue)[0][0].type == "marqueur_vectoriel"
