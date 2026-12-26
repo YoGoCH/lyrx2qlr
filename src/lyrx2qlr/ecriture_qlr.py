@@ -11,7 +11,7 @@ from typing import Optional
 from . import dessins, dynamiques, sources
 from .catalogue import DOSSIER_MODELES, Catalogue
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole, rotation_vers_qgis
-from .proprietes import Convertisseur, ProprietesXml, ecrire_qgis
+from .proprietes import Convertisseur, ProprietesXml, ecrire_qgis, largeur_image
 from .rapport import Rapport
 
 _GEOM_QGIS = {"point": "Point", "ligne": "Line", "surface": "Polygon"}
@@ -236,7 +236,10 @@ class EcrivainQlr:
 
     def _ecrire_symbole(self, symbole: Symbole, nom: str, ou: str) -> ET.Element:
         genre = self.cat.genre(symbole.genre)["qgis"]
-        s = ET.Element("symbol", type=genre, name=nom, alpha=_nombre(symbole.opacite), clip_to_extent="1", force_rhr="0")
+        s = ET.Element("symbol", type=genre, name=nom, alpha=_nombre(symbole.opacite), clip_to_extent="1",
+                       # Contour d'une surface parcouru en sens horaire, comme ArcGIS, quel que soit celui des données :
+                       # sinon les marqueurs posés le long du contour passent de l'autre côté.
+                       force_rhr="0")  # PROVISOIRE
         couches = [self._substituer_police(c, ou) for c in symbole.couches]
         if any(c.placement and (self.cat.placement(c.placement.type) or {}).get("qgis_symbole_entier") for c in couches):
             s.set("clip_to_extent", "0")  # comme ArcGIS : position sur la géométrie entière (voir placements.json)
@@ -308,6 +311,8 @@ class EcrivainQlr:
             if c is None:
                 self.rapport.perte(ou, f"Propriété « {nom} » calculée pour chaque entité ({dyn.expression}) : non convertie.")
                 continue
+            if nom == "taille":  # taille d'une image : hauteur dans ArcGIS, largeur dans QGIS
+                dyn = dynamiques.multiplier(dyn, largeur_image(entree.get("proprietes", []), cs.props) or 1)
             dynamiques.vers_qgis(self.conv, couche, c["qgis"], dyn, definitions.get(nom, {}).get("type", ""))
 
     def _poser_rotation(self, couche: ET.Element) -> None:

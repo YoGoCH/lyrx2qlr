@@ -149,8 +149,11 @@
       "qgis": {"classe": "RasterMarker"},
       "proprietes": [
         {"nom": "image", "type": "image", "lyrx": "url", "qgis": "imageFile", "lyrx_substitutions": "colorSubstitutions"},
-        {"nom": "taille", "type": "longueur", "lyrx": "size", "qgis": "size", "qgis_unite": "size_unit", "defaut": 10},
-        {"nom": "angle", "type": "angle", "lyrx": "rotation", "qgis": "angle", "qgis_sens": "horaire", "defaut": 0}
+        {"nom": "taille", "type": "longueur", "lyrx": "size", "qgis": "size", "qgis_unite": "size_unit", "defaut": 10, "qgis_largeur_image": {"image": "image", "etirement": "etirement", "rapport": "fixedAspectRatio"}},
+        {"nom": "etirement", "type": "nombre", "lyrx": "scaleX"},
+        {"nom": "angle", "type": "angle", "lyrx": "rotation", "qgis": "angle", "qgis_sens": "horaire", "defaut": 0},
+        {"nom": "decalage_x", "type": "longueur", "lyrx": "offsetX", "qgis": "offset", "qgis_composante": 0, "qgis_unite": "offset_unit", "qgis_decalage_tourne": {"y": "decalage_y", "angle": "angle"}},
+        {"nom": "decalage_y", "type": "longueur", "lyrx": "offsetY", "qgis": "offset", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "offset_unit"}
       ]
     },
     {
@@ -159,7 +162,8 @@
       "qgis": {"classe": "RasterFill", "fixe": {"coordinate_mode": "feature"}},
       "proprietes": [
         {"nom": "image", "type": "image", "lyrx": "url", "qgis": "imageFile", "lyrx_substitutions": "colorSubstitutions"},
-        {"nom": "hauteur", "type": "longueur", "lyrx": "height", "qgis": "width", "qgis_unite": "width_unit"},
+        {"nom": "hauteur", "type": "longueur", "lyrx": "height", "qgis": "width", "qgis_unite": "width_unit", "qgis_largeur_image": {"image": "image", "etirement": "etirement", "hauteur": "height"}},
+        {"nom": "etirement", "type": "nombre", "lyrx": "scaleX"},
         {"nom": "angle", "type": "angle", "lyrx": "rotation", "qgis": "angle", "qgis_sens": "horaire", "defaut": 0}
       ]
     }

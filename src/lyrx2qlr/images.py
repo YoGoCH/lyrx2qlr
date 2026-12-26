@@ -1,4 +1,4 @@
-"""Images intégrées (adresses « data: ») : substitutions de couleurs ArcGIS.
+"""Images intégrées (adresses « data: ») : dimensions, et substitutions de couleurs ArcGIS.
 
 ArcGIS peut repeindre une image de remplissage ou de marqueur (« colorSubstitutions » : telle
 couleur de l'image devient telle autre, éventuellement transparente). QGIS n'a pas cette notion :
@@ -11,11 +11,45 @@ Bibliothèque standard uniquement (Pyodide, QGIS).
 from __future__ import annotations
 
 import base64
+import re
 import struct
 import zlib
 from typing import Optional
 
 Couleur = list  # [R, V, B, A] 0–255
+
+
+def dimensions(url: Optional[str]) -> Optional[tuple[int, int]]:
+    """(largeur, hauteur) en pixels d'une image PNG, GIF, BMP ou JPEG intégrée ; None si on ne sait pas la lire."""
+    if not url or not re.match(r"data:image/[\w.+-]+;base64,", url):
+        return None
+    try:
+        d = base64.b64decode(url.split(",", 1)[1])
+        if d[:8] == b"\x89PNG\r\n\x1a\n":
+            taille = struct.unpack_from(">II", d, 16)
+        elif d[:3] == b"GIF":
+            taille = struct.unpack_from("<HH", d, 6)
+        elif d[:2] == b"BM":
+            taille = struct.unpack_from("<ii", d, 18)
+        elif d[:2] == b"\xff\xd8":
+            taille = _dimensions_jpeg(d)
+        else:
+            return None
+    except (ValueError, struct.error, IndexError):
+        return None
+    largeur, hauteur = taille[0], abs(taille[1])  # BMP : hauteur négative = lignes de haut en bas
+    return (largeur, hauteur) if largeur > 0 and hauteur > 0 else None
+
+
+def _dimensions_jpeg(d: bytes) -> tuple[int, int]:
+    i = 2
+    while d[i] == 0xFF:
+        marque = d[i + 1]
+        if 0xC0 <= marque <= 0xCF and marque not in (0xC4, 0xC8, 0xCC):  # début d'image (SOF)
+            hauteur, largeur = struct.unpack_from(">HH", d, i + 5)
+            return largeur, hauteur
+        i += 2 + struct.unpack_from(">H", d, i + 2)[0]
+    return 0, 0
 
 
 def recolorer(url: str, substitutions: list[tuple[Couleur, Couleur]]) -> Optional[str]:

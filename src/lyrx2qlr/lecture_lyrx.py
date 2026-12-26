@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 from . import chemins, dynamiques, sources
 from .catalogue import Catalogue
-from .marqueurs_lyrx import LecteurMarqueurs, sens_direct
+from .marqueurs_lyrx import LecteurMarqueurs, ancre_en_decalage, sens_direct
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, vide_en_aucun)
 from .proprietes import Convertisseur, est_trivial, lire_lyrx
@@ -292,12 +292,16 @@ class LecteurLyrx:
             cs = self.lire_couche_symbole(sl, ou_c)
             if cs is not None:
                 symbole.couches.append(cs)
+        if sym.get("haloSymbol") and sym.get("haloSize"):
+            self.rapport.perte(ou, "Halo du symbole non converti.")
         for e in sym.get("effects") or []:
             self.rapport.perte(ou, f"Effet géométrique « {e.get('type')} » sur le symbole entier non converti.")
         return symbole
 
     def lire_couche_symbole(self, sl: dict, ou: str) -> Optional[CoucheSymbole]:
-        sl = sens_direct(sl)
+        sl, ancrage_repris = ancre_en_decalage(sens_direct(sl))
+        if not ancrage_repris:
+            self.rapport.avertir(ou, "Point d'ancrage donné en part de la taille du marqueur : non repris, position à vérifier.")
         entree = self.cat.couche_par_lyrx(sl)
         if entree is None:
             self.rapport.perte(ou, f"Couche de symbole « {sl.get('type')} » non convertie.",

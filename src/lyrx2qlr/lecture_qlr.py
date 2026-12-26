@@ -14,7 +14,7 @@ from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, rotation_depuis_qgis, vide_en_aucun)
 from .dessins import DessinRefuse
-from .proprietes import Convertisseur, ProprietesXml, est_trivial, lire_qgis
+from .proprietes import Convertisseur, ProprietesXml, est_trivial, largeur_image, lire_qgis
 from .rapport import Rapport
 
 _GEOM = {"Point": "point", "Line": "ligne", "Polygon": "surface", "0": "point", "1": "ligne", "2": "surface"}
@@ -709,7 +709,10 @@ class LecteurQlr:
             p = definitions.get(nom, {})
             unite = props.get(p["qgis_unite"]) if p.get("qgis_unite") else None
             try:
-                cs.dynamiques[nom] = dynamiques.depuis_qgis(self.conv, brut, p.get("type", ""), unite, ou)
+                dyn = dynamiques.depuis_qgis(self.conv, brut, p.get("type", ""), unite, ou)
+                if nom == "taille":  # taille d'une image : largeur dans QGIS, hauteur dans ArcGIS
+                    dyn = dynamiques.multiplier(dyn, 1 / (largeur_image(entree.get("proprietes", []), cs.props) or 1))
+                cs.dynamiques[nom] = dyn
             except dynamiques.NonConvertible as e:
                 self.rapport.perte(ou, f"Propriété « {c['qgis']} » définie par les données dans QGIS ({brut['expression']}) : "
                                        f"non convertie ({e}), la valeur fixe est gardée.",

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from . import dessins, dynamiques
+from . import dessins, dynamiques, images
 from .modele import CoucheSymbole
 
 MAX_PROFONDEUR = 4
@@ -32,6 +32,26 @@ def sens_direct(sl: dict) -> dict:
     if not sl.get("rotateClockwise") or not isinstance(angle, (int, float, type(None))):
         return sl
     return {**{k: v for k, v in sl.items() if k != "rotateClockwise"}, "rotation": -(angle or 0) % 360}
+
+
+def ancre_en_decalage(sl: dict) -> tuple[dict, bool]:
+    """Caractère ou image dont le point d'ancrage n'est pas au centre → (même couche avec ce déplacement dans son
+    décalage, vrai). Faux si le déplacement est inconnu : ancrage donné en part d'un caractère dont on n'a pas la mesure."""
+    ancre = sl.get("anchorPoint")
+    if sl.get("type") not in ("CIMCharacterMarker", "CIMPictureMarker") or not isinstance(ancre, dict):
+        return sl, True
+    x, y, angle, dx, dy, taille = (v if isinstance(v, (int, float)) and abs(v) < MAX_TAILLE else 0 for v in (
+        ancre.get("x"), ancre.get("y"), sl.get("rotation"), sl.get("offsetX"), sl.get("offsetY"), sl.get("size")))
+    if not (x or y):
+        return sl, True
+    if sl.get("anchorPointUnits") != "Absolute":
+        mesure = images.dimensions(sl.get("url")) if sl["type"] == "CIMPictureMarker" else None
+        if mesure is None:
+            return sl, False
+        etirement = sl.get("scaleX") if isinstance(sl.get("scaleX"), (int, float)) else 1
+        x, y = x * taille * mesure[0] / mesure[1] * etirement, y * taille
+    x, y = dessins.tourner(x, y, angle)
+    return {**{k: v for k, v in sl.items() if k != "anchorPoint"}, "offsetX": dx - x, "offsetY": dy - y}, True
 
 
 class _Repere:
@@ -223,9 +243,6 @@ class LecteurMarqueurs:
                     if sl.get("enable", True):
                         portees += self._lire(sl, ou, profondeur + 1)
                 elif sl.get("type") == "CIMCharacterMarker":
-                    ancre = sl.get("anchorPoint") or {}
-                    if ancre.get("x") or ancre.get("y"):
-                        self.rapport.avertir(ou, "Point d'ancrage d'un caractère placé dans un marqueur : non repris, position à vérifier.")
                     portees.append(self.lecteur.lire_couche_symbole(sl, ou))
                 else:
                     self.rapport.perte(ou, f"Couche « {sl.get('type')} » d'un élément du marqueur non convertie.")

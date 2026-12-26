@@ -282,6 +282,9 @@ def lire_lyrx(conv: Convertisseur, proprietes: list[dict], objet: dict, ou: str,
             utilisees.add(p["lyrx_perpendiculaire"]["x"])
         if p.get("lyrx_moteur"):
             utilisees.add(p["lyrx_moteur"])
+        if p.get("qgis_largeur_image"):
+            props[p["qgis_largeur_image"]["etirement"]] = _etirement(objet.get("scaleX"))
+            utilisees.add("scaleX")
         if p.get("lyrx_substitutions"):
             utilisees.add(p["lyrx_substitutions"])
         if p.get("lyrx_meme_que"):
@@ -494,6 +497,8 @@ def lire_qgis(conv: Convertisseur, proprietes: list[dict], lecteur: Lecteur, ou:
         utilisees.add(p["qgis"])
         if p.get("qgis_unite"):
             utilisees.add(p["qgis_unite"])
+        if p.get("qgis_largeur_image"):
+            utilisees |= {p["qgis_largeur_image"][k] for k in ("hauteur", "rapport") if k in p["qgis_largeur_image"]}
         if p["nom"] in props and props[p["nom"]] is not None:
             continue
         if not conditions_remplies(p.get("qgis_si"), lecteur):
@@ -504,7 +509,58 @@ def lire_qgis(conv: Convertisseur, proprietes: list[dict], lecteur: Lecteur, ou:
         if valeur is not None:
             props[p["nom"]] = valeur
     _tourner_decalages(proprietes, props, 1)
+    _hauteurs_images(conv, proprietes, props, lecteur, ou)
     return props, utilisees
+
+
+def _etirement(valeur: Any) -> float:
+    """« scaleX » d'une image : étirement en largeur, 1 s'il manque ou n'a pas de sens."""
+    return float(valeur) if isinstance(valeur, (int, float)) and 1e-3 < valeur < 1e3 else 1.0
+
+
+def largeur_image(proprietes: list[dict], props: dict) -> Optional[float]:
+    """Largeur / hauteur de l'image telle qu'elle est dessinée. ArcGIS donne la hauteur d'une image, QGIS sa largeur.
+    1 si la couche n'a pas d'image ; None si l'image n'est pas lisible."""
+    for p in proprietes:
+        regle = p.get("qgis_largeur_image")
+        if regle:
+            taille = images.dimensions(props.get(regle["image"]))
+            return taille[0] / taille[1] * (props.get(regle["etirement"]) or 1) if taille else None
+    return 1.0
+
+
+def _proportions_inconnues(conv: Convertisseur, ou: str) -> None:
+    conv.rapport.avertir(ou, "Proportions de l'image inconnues : sa taille est reprise comme si elle était carrée.",
+                         "ArcGIS règle la hauteur d'une image, QGIS sa largeur : corriger la taille à la main.")
+
+
+def _hauteurs_images(conv: Convertisseur, proprietes: list[dict], props: dict, lecteur: Lecteur, ou: str) -> None:
+    """Taille d'une image lue dans QGIS (largeur, et hauteur ou rapport imposés) → hauteur et étirement."""
+    for p in proprietes:
+        regle = p.get("qgis_largeur_image")
+        if not regle:
+            continue
+        props[regle["etirement"]] = 1.0
+        taille = images.dimensions(props.get(regle["image"]))
+        largeur = props.get(p["nom"])
+        if not largeur:
+            if taille:  # largeur 0 : QGIS prend les pixels de l'image, à 96 par pouce
+                props[p["nom"]] = _arrondi(taille[1] * 0.75, 6)
+            continue
+        hauteur = None
+        imposee = _nombre(lecteur(regle.get("hauteur") or regle["rapport"]))
+        if imposee and imposee > 0:
+            brute = _nombre(lecteur(p["qgis"])) or 1
+            hauteur = largeur * (imposee / brute if "hauteur" in regle else imposee)
+        if taille is None:
+            if hauteur is None:
+                _proportions_inconnues(conv, ou)
+        else:
+            naturelle = largeur * taille[1] / taille[0]
+            hauteur = hauteur or naturelle
+            etirement = _arrondi(_etirement(naturelle / hauteur), 3)
+            props[regle["etirement"]] = etirement
+        props[p["nom"]] = _arrondi(hauteur or largeur, 6)
 
 
 def _tourner_decalages(proprietes: list[dict], props: dict, sens: int) -> None:
@@ -641,6 +697,21 @@ def ecrire_qgis(conv: Convertisseur, proprietes: list[dict], props: dict, sortie
     """Écrit les valeurs neutres dans « sortie » (dictionnaire ou ProprietesXml)."""
     props = dict(props)
     _tourner_decalages(proprietes, props, -1)
+    for p in proprietes:
+        regle = p.get("qgis_largeur_image")
+        hauteur = props.get(p["nom"]) if regle else None
+        if not hauteur:
+            continue
+        rapport = largeur_image(proprietes, props)
+        if rapport is None:
+            _proportions_inconnues(conv, ou)
+            continue
+        props[p["nom"]] = hauteur * rapport
+        if abs((props.get(regle["etirement"]) or 1) - 1) > 1e-6:  # image étirée : hauteur imposée aussi
+            if "hauteur" in regle:
+                sortie[regle["hauteur"]] = conv.depuis_points(float(hauteur))[0]
+            else:
+                sortie[regle["rapport"]] = _texte_nombre(1 / rapport, 6)
     deja: set[str] = set()
     for p in proprietes:
         if not _applicable(p, geometrie) or not p.get("qgis") or p.get("lecture_seule"):

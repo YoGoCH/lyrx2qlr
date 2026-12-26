@@ -179,6 +179,15 @@ requêtes de page, couches raster, couches de groupe avec effets.
   plusieurs caractères, découpe du contenu, couleur calculée d'un dessin. Un marqueur illisible, ou
   au-delà de 200 000 points par fichier, est remplacé par un cercle de même taille.
 - **Caractères de police** : QGIS les centre un peu autrement qu'ArcGIS (quelques points d'écart).
+- **Taille d'une image** : ArcGIS règle la hauteur, QGIS la largeur. La conversion lit les proportions dans
+  l'image (PNG, GIF, BMP, JPEG intégrés). Pour une image d'un autre format ou restée dans un fichier à
+  part, les proportions sont inconnues : elle est traitée comme carrée et le rapport le dit.
+- **Point d'ancrage d'un caractère** : repris dans le décalage s'il est donné en points ; donné en part de la
+  taille du caractère, il n'est pas repris et le rapport le dit.
+- **Champ comparé à un nombre** : QGIS trouve `"code" = '7'` vrai pour un champ entier, Arcade non. L'expression
+  écrite compare donc au nombre et au texte : `($feature.code == "7" || $feature.code == 7)`. Restent
+  différents : un champ texte « 007 » comparé au nombre 7 (vrai dans QGIS seulement), et une valeur
+  vide avec `<>` ou `NOT IN` (exclue par QGIS, gardée par Arcade).
 - **Substitutions de couleurs d'une image ArcGIS** (motifs BMP repeints) : l'image est repeinte
   et écrite en PNG pour QGIS. Pour une image d'un autre format, les substitutions sont
   perdues (avertissement).
