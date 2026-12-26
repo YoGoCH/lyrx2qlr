@@ -7,12 +7,13 @@ les formules (couleurs, unités, angles…) : les catalogues ne font que les cit
 """
 from __future__ import annotations
 
+import base64
 import colorsys
 import math
 import re
 from typing import Any, Callable, Optional
 
-from . import chemins, images
+from . import chemins, dessins, images, svg
 from .catalogue import Catalogue, conditions_remplies
 from .expressions import Traducteur
 from .rapport import Rapport
@@ -465,6 +466,8 @@ def ecrire_lyrx(conv: Convertisseur, proprietes: list[dict], props: dict, objet:
                 chemins.ecrire(objet, k, v)
         elif t in ("booleen", "decalage_impair"):
             brut = bool(valeur)
+        elif t == "dessin":
+            brut = dessins.vers_cim(valeur, conv.couleur_pivot_vers_lyrx)
         else:
             brut = valeur
         chemins.ecrire(objet, p["lyrx"], brut)
@@ -681,6 +684,12 @@ def ecrire_qgis(conv: Convertisseur, proprietes: list[dict], props: dict, sortie
                 continue
             pas = props.get("pas_x") or 0
             texte, unite = conv.depuis_points(float(pas) / 2)
+        elif t == "dessin":
+            texte_svg, couleurs = svg.vers_svg(valeur)
+            texte = "base64:" + base64.b64encode(texte_svg.encode("utf-8")).decode("ascii")
+            for quoi, option in p["qgis_couleurs"].items():
+                if couleurs[quoi]:  # couleur commune, réglable dans QGIS
+                    sortie[option] = conv.couleur_pivot_vers_qgis(couleurs[quoi])
         else:
             texte = str(valeur)
         if "qgis_composante" in p:

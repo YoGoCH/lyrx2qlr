@@ -20,7 +20,7 @@ FICHIERS = ("symboles", "placements", "listes", "etiquettes", "formes", "polices
             "couleurs", "sources", "expressions", "formats", "rendus", "ignorer")
 
 TYPES_PROPRIETES = {"couleur", "longueur", "longueurs", "angle", "nombre", "entier", "texte", "booleen",
-                    "liste", "caractere", "image", "forme", "expression", "tirets_qt", "decalage_impair"}
+                    "liste", "caractere", "image", "forme", "expression", "tirets_qt", "decalage_impair", "dessin"}
 
 
 class ErreurCatalogue(Exception):
@@ -129,6 +129,8 @@ class Catalogue:
                     erreurs.append(f"{ou}.{p['nom']} : type inconnu « {p['type']} » (types possibles : {', '.join(sorted(TYPES_PROPRIETES))})")
                 if p["type"] in ("liste", "tirets_qt") and p.get("liste") not in self.listes:
                     erreurs.append(f"{ou}.{p['nom']} : liste « {p.get('liste')} » absente de listes.json")
+                if p["type"] == "dessin" and p.get("qgis") and set(p.get("qgis_couleurs") or {}) != {"fond", "trait"}:
+                    erreurs.append(f"{ou}.{p['nom']} : « qgis_couleurs » doit donner les options QGIS du « fond » et du « trait »")
                 if not p.get("lyrx") and not p.get("qgis"):
                     erreurs.append(f"{ou}.{p['nom']} : ni chemin « lyrx » ni clé « qgis »")
 
@@ -137,8 +139,8 @@ class Catalogue:
             ou = f"symboles.couches[{i}] ({c.get('pivot')})"
             if "lyrx" not in c and "qgis" not in c:
                 erreurs.append(f"{ou} : ni « lyrx » ni « qgis »")
-            if c.get("sens") not in (None, "lecture_qgis", "lecture_lyrx"):
-                erreurs.append(f"{ou} : « sens » doit être lecture_qgis ou lecture_lyrx")
+            if c.get("sens") not in (None, "lecture_qgis", "lecture_lyrx", "ecriture"):
+                erreurs.append(f"{ou} : « sens » doit être lecture_qgis, lecture_lyrx ou ecriture")
             if c.get("sous_symbole") and c["sous_symbole"].get("genre") not in genres:
                 erreurs.append(f"{ou} : genre de sous-symbole inconnu")
             verifier_proprietes(ou, c.get("proprietes", []))
@@ -185,7 +187,7 @@ class Catalogue:
     def couche_par_lyrx(self, objet: dict) -> Optional[dict]:
         from .chemins import lire
         for c in self.couches:
-            if c.get("sens") == "lecture_qgis" or "lyrx" not in c:
+            if c.get("sens") in ("lecture_qgis", "ecriture") or "lyrx" not in c:
                 continue
             if c["lyrx"]["type"] == objet.get("type") and conditions_remplies(c["lyrx"].get("si"), lambda k: lire(objet, k)):
                 return c
@@ -193,7 +195,7 @@ class Catalogue:
 
     def couche_par_qgis(self, classe: str, props: dict) -> Optional[dict]:
         for c in self.couches:
-            if c.get("sens") == "lecture_lyrx" or "qgis" not in c:
+            if c.get("sens") in ("lecture_lyrx", "ecriture") or "qgis" not in c:
                 continue
             q = c["qgis"]
             if q["classe"] != classe:

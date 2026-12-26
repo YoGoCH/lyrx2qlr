@@ -9,6 +9,7 @@
     "  sous_symbole   : le symbole contenu (ex. la ligne d'une hachure) : chemin CIM et genre QGIS.",
     "  famille        : remplissage, trait ou marqueur (où QGIS accepte la couche : un marqueur doit être placé dans une ligne ou une surface).",
     "  sens           : « lecture_qgis » ou « lecture_lyrx » = entrée utilisée seulement en lecture de ce format.",
+    "                   « ecriture » = jamais choisie par le catalogue en lecture : c'est le code qui la choisit.",
     "  avertissement  : message ajouté au rapport chaque fois que l'entrée est utilisée.",
     "Chaque propriété : nom (neutre), type (voir docs/catalogues.md), lyrx (chemin dans l'objet CIM), qgis (clé QGIS),",
     "  qgis_unite (clé de l'unité QGIS), defaut (valeur neutre si absente), qgis_si / lyrx_si (conditions de lecture),",
@@ -97,6 +98,23 @@
         {"nom": "couleur", "type": "couleur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidFill].color", "qgis": "color", "defaut": [0, 0, 0, 0]},
         {"nom": "couleur_contour", "type": "couleur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].color", "qgis": "outline_color", "defaut_qgis": [35, 35, 35, 255], "qgis_si": {"outline_style": "!no"}, "qgis_si_present": {"outline_style": "solid"}, "qgis_si_absent": {"outline_style": "no"}},
         {"nom": "largeur_contour", "type": "longueur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].width", "lyrx_proportionnel": true, "qgis_zero_trait_fin": true, "qgis": "outline_width", "qgis_unite": "outline_width_unit", "qgis_si": {"outline_style": "!no"}},
+        {"nom": "angle", "type": "angle", "lyrx": "rotation", "qgis": "angle", "qgis_sens": "horaire", "defaut": 0},
+        {"nom": "decalage_x", "type": "longueur", "lyrx": "offsetX", "qgis": "offset", "qgis_composante": 0, "qgis_unite": "offset_unit"},
+        {"nom": "decalage_y", "type": "longueur", "lyrx": "offsetY", "qgis": "offset", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "offset_unit"}
+      ]
+    },
+    {
+      "pivot": "marqueur_vectoriel", "famille": "marqueur",
+      "sens": "ecriture",
+      "_doc": "Dessin quelconque (voir dessins.py). À la lecture, c'est le code qui choisit ce type : la taille dépend du cadre du dessin.",
+      "lyrx": {"type": "CIMVectorMarker", "modele": {
+        "type": "CIMVectorMarker", "enable": true, "anchorPointUnits": "Relative", "dominantSizeAxis3D": "Z",
+        "billboardMode3D": "FaceNearPlane", "frame": {"xmin": -50, "ymin": -50, "xmax": 50, "ymax": 50},
+        "markerGraphics": [], "respectFrame": true, "scaleSymbolsProportionally": true}},
+      "qgis": {"classe": "SvgMarker", "fixe": {"scale_method": "diameter", "fixedAspectRatio": "0", "horizontal_anchor_point": "1", "vertical_anchor_point": "1", "outline_width": "0"}},
+      "proprietes": [
+        {"nom": "dessin", "type": "dessin", "lyrx": "markerGraphics", "qgis": "name", "qgis_couleurs": {"fond": "color", "trait": "outline_color"}},
+        {"nom": "taille", "type": "longueur", "lyrx": "size", "qgis": "size", "qgis_unite": "size_unit", "defaut": 6},
         {"nom": "angle", "type": "angle", "lyrx": "rotation", "qgis": "angle", "qgis_sens": "horaire", "defaut": 0},
         {"nom": "decalage_x", "type": "longueur", "lyrx": "offsetX", "qgis": "offset", "qgis_composante": 0, "qgis_unite": "offset_unit"},
         {"nom": "decalage_y", "type": "longueur", "lyrx": "offsetY", "qgis": "offset", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "offset_unit"}
@@ -205,6 +223,7 @@
         "couleur_contour": {"qgis": "outlineColor", "lyrx": "Color", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidStroke]"},
         "largeur_contour": {"qgis": "outlineWidth", "lyrx": "Width", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidStroke]"}
       },
+      "marqueur_vectoriel": {"taille": {"qgis": "size", "lyrx": "Size"}},
       "marqueur_image": {"taille": {"qgis": "size", "lyrx": "Size"}}
     },
     "echelles_taille_qgis": {

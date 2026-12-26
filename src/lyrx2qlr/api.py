@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
+from .bibliotheque_svg import Resolveur
 from .catalogue import Catalogue, catalogue_defaut
 from .ecriture_lyrx import EcrivainLyrx
 from .ecriture_qlr import EcrivainQlr
@@ -44,12 +45,14 @@ def sens_conversion(nom_fichier: str) -> tuple[str, str]:
 
 
 def lire(donnees: bytes, nom_fichier: str, catalogue: Optional[Catalogue] = None,
-         rapport: Optional[Rapport] = None) -> Document:
-    """Lit un fichier (.lyrx, .qlr, .qml) vers le modèle neutre."""
+         rapport: Optional[Rapport] = None, svg: Optional[Resolveur] = None) -> Document:
+    """Lit un fichier (.lyrx, .qlr, .qml) vers le modèle neutre.
+
+    svg : fonction qui donne le contenu d'un symbole SVG nommé par un fichier QGIS (voir bibliotheque_svg.py)."""
     cat = catalogue or catalogue_defaut()
     rapport = rapport if rapport is not None else Rapport(fichier=nom_fichier)
     ext, _ = sens_conversion(nom_fichier)
-    lecteur = LecteurLyrx(cat, rapport) if ext == ".lyrx" else LecteurQlr(cat, rapport)
+    lecteur = LecteurLyrx(cat, rapport) if ext == ".lyrx" else LecteurQlr(cat, rapport, svg)
     return lecteur.lire(donnees)
 
 
@@ -62,17 +65,18 @@ def ecrire(doc: Document, extension: str, catalogue: Optional[Catalogue] = None,
 
 
 def convertir(donnees: bytes, nom_fichier: str, catalogue: Optional[Catalogue] = None,
-              garder_source: bool = True) -> Resultat:
+              garder_source: bool = True, svg: Optional[Resolveur] = None) -> Resultat:
     """Convertit le contenu d'un fichier. Ne lève pas d'exception : l'erreur éventuelle est dans le résultat.
 
     garder_source : coche « Garder la source de données ». Vraie, le fichier produit pointe sur les
     mêmes données (dossier, GeoPackage, base Oracle…, sans mot de passe). Fausse, la source se
-    réduit au nom du jeu de données, à reconnecter."""
+    réduit au nom du jeu de données, à reconnecter.
+    svg : voir lire()."""
     rapport = Rapport(fichier=nom_fichier)
     try:
         ext, ext_sortie = sens_conversion(nom_fichier)
         rapport.sens = f"{ext} → {ext_sortie}"
-        doc = lire(donnees, nom_fichier, catalogue, rapport)
+        doc = lire(donnees, nom_fichier, catalogue, rapport, svg)
         if not doc.couches:
             # Un fichier sans couche ne s'ouvre pas dans ArcGIS (relecture du lot 2) : on n'en produit pas.
             erreur = "aucune couche d'entités vectorielles à convertir (couches raster ou autres non prises en charge)"
@@ -89,10 +93,11 @@ def convertir(donnees: bytes, nom_fichier: str, catalogue: Optional[Catalogue] =
 
 
 def convertir_fichier(chemin: str | Path, dossier_sortie: Optional[str | Path] = None,
-                      catalogue: Optional[Catalogue] = None, garder_source: bool = True) -> Resultat:
+                      catalogue: Optional[Catalogue] = None, garder_source: bool = True,
+                      svg: Optional[Resolveur] = None) -> Resultat:
     """Convertit un fichier sur le disque ; écrit le résultat à côté (ou dans dossier_sortie)."""
     chemin = Path(chemin)
-    resultat = convertir(chemin.read_bytes(), chemin.name, catalogue, garder_source)
+    resultat = convertir(chemin.read_bytes(), chemin.name, catalogue, garder_source, svg)
     if resultat.reussi:
         dossier = Path(dossier_sortie) if dossier_sortie else chemin.parent
         dossier.mkdir(parents=True, exist_ok=True)
@@ -113,11 +118,12 @@ def lister_fichiers(entrees: Iterable[str | Path]) -> list[Path]:
 
 
 def convertir_lot(fichiers: Iterable[tuple[str, bytes]], catalogue: Optional[Catalogue] = None,
-                  garder_source: bool = True, langue: str = "fr") -> tuple[bytes, list[Resultat]]:
+                  garder_source: bool = True, langue: str = "fr",
+                  svg: Optional[Resolveur] = None) -> tuple[bytes, list[Resultat]]:
     """Convertit plusieurs fichiers (nom, contenu) ; renvoie une archive ZIP avec les résultats et les rapports.
 
-    langue : langue des rapports de l'archive (« fr » ou « en »)."""
-    resultats = [convertir(donnees, nom, catalogue, garder_source) for nom, donnees in fichiers]
+    langue : langue des rapports de l'archive (« fr » ou « en ») ; svg : voir lire()."""
+    resultats = [convertir(donnees, nom, catalogue, garder_source, svg) for nom, donnees in fichiers]
     tampon = io.BytesIO()
     with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as z:
         resume = []

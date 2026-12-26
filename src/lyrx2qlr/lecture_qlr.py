@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
 from . import dynamiques, sources, syntaxe, xml_sur
+from .bibliotheque_svg import Resolveur
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, rotation_depuis_qgis, vide_en_aucun)
@@ -39,8 +40,9 @@ def proprietes_couche_xml(couche: ET.Element) -> dict[str, str]:
 
 
 class LecteurQlr:
-    def __init__(self, catalogue: Catalogue, rapport: Rapport):
+    def __init__(self, catalogue: Catalogue, rapport: Rapport, svg: Optional[Resolveur] = None):
         self.cat = catalogue
+        self.svg = svg  # donne le contenu d'un symbole SVG que le fichier ne fait que nommer
         self.rapport = rapport
         self.conv = Convertisseur(catalogue, rapport)
 

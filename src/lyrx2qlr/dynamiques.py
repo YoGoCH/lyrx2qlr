@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 # Contrôle de sécurité (B405) : ce module écrit du XML et n'en lit jamais (la lecture passe par xml_sur)
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Any, Optional
@@ -38,6 +39,18 @@ def _n(x: float) -> str:
 
 def _arrondi(x: Any) -> float:
     return round(float(x), 6)
+
+
+def multiplier(dyn: Dynamique, k: float) -> Dynamique:
+    """Même longueur calculée, multipliée par k (la taille d'un dessin ne se compte pas pareil des deux côtés)."""
+    if k == 1:
+        return dyn
+    tr = dyn.transformation
+    if tr is None:
+        return replace(dyn, expression=f"({dyn.expression}) * {_n(k)}")
+    if tr.get("sorte") != "taille":
+        raise NonConvertible("la propriété n'est pas une longueur")
+    return replace(dyn, transformation={**tr, **{cle: _arrondi(tr[cle] * k) for cle in ("min", "max", "nul")}})
 
 
 # -- QGIS : lecture --------------------------------------------------------------------------------

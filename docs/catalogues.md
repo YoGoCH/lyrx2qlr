@@ -94,6 +94,7 @@ Types possibles :
 | `caractere` | numéro de caractère d'une police |
 | `image` | image intégrée (base64) |
 | `forme` | forme de marqueur (voir `formes.json`) |
+| `dessin` | dessin vectoriel quelconque d'un marqueur : graphiques ArcGIS (`markerGraphics`) ou SVG intégré au fichier QGIS (voir `dessins.py` et `svg.py`) |
 | `expression` | expression traduite par `expressions.json` |
 | `tirets_qt` | motif de tirets QGIS |
 | `decalage_impair` | décalage des lignes impaires d'une grille |
@@ -109,6 +110,7 @@ Champs facultatifs utiles :
 | `geometrie` | `point`, `ligne` ou `surface` : ne s'applique qu'à ce type de couche |
 | `zero_est_absent` | un zéro veut dire « pas de valeur » |
 | `qgis_composante`, `qgis_facteur` | une partie d'une option QGIS à plusieurs nombres (`offset` = « x,y ») et un facteur (−1 pour les y, comptés vers le bas dans QGIS) |
+| `qgis_couleurs` | (dessin) options QGIS qui reçoivent la couleur du `fond` et du `trait` quand elle est la même dans tout le dessin : elle se règle alors dans QGIS |
 | `sens` | `"vers_lyrx"` : lue dans QGIS et écrite dans ArcGIS seulement ; vers QGIS, un avertissement (`avertissement_qgis`) remplace l'écriture |
 | `qgis_facteur_selon_genre` | facteur supplémentaire selon le genre du symbole (`{"surface": -1}` : le décalage d'un contour de surface change de sens) |
 | `qgis_signe_selon_angle` | signe du décalage QGIS selon l'angle (hachures) : valeurs pour les axes 0, 90, 180, 270, puis pour chaque quadrant |
@@ -147,6 +149,8 @@ Autres réglages :
 Copier une entrée de `symboles.json`, changer `pivot`, `lyrx.type`, `qgis.classe`,
 le `modele` (l'objet ArcGIS de départ) et les `proprietes`. Avec `"sens": "lecture_qgis"`,
 l'entrée ne sert qu'à lire les .qlr (utile pour une variante QGIS sans équivalent exact).
+Avec `"sens": "ecriture"`, le catalogue ne la choisit jamais en lecture : le code s'en charge
+(`marqueur_vectoriel`, le dessin quelconque, dont la taille dépend du cadre du dessin).
 Un `avertissement` est recopié dans le rapport chaque fois que l'entrée sert.
 
 ### Remplacer un caractère de police ESRI
