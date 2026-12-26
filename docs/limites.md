@@ -68,8 +68,12 @@ entités fusionnées.
 
 - Effets géométriques convertis : décalage d'un trait, « Couper », « Déplacer » sur un aplat,
   décalage du motif de tirets. Les autres effets ne le sont pas (vague, flèche…).
-- Couches de symbole QGIS sans équivalent : marqueurs et remplissages SVG, dégradés, flèches,
-  marqueurs aléatoires, remplissage par forme, interpolation… La liste complète est dans
+- Symboles SVG de QGIS : marqueurs et remplissages sont dessinés dans ArcGIS Pro (marqueur vectoriel,
+  en grille pour un remplissage). Le fichier .svg doit être intégré, à côté du fichier converti, dans un
+  dossier donné (`--svg`) ou déposé dans la page ; sinon un témoin le remplace et la perte est annoncée.
+  Perdus : texte, image, motif, découpe, masque et filtre d'un SVG ; un dégradé devient sa couleur moyenne ;
+  les tirets d'un trait deviennent un trait continu. Jamais ouverts : adresses web et chemins réseau.
+- Couches de symbole QGIS sans équivalent : dégradés, flèches, marqueurs aléatoires, remplissage par forme, interpolation… La liste complète est dans
   [couverture_qgis.md](couverture_qgis.md).
 - Un trait déplacé par l'effet « Déplacer » d'ArcGIS : QGIS ne sait pas déplacer un trait seul,
   il reste à sa place (annoncé).

@@ -10,13 +10,15 @@ import os
 from pathlib import Path
 
 from qgis.core import (Qgis, QgsApplication, QgsDataSourceUri, QgsLayerDefinition, QgsPathResolver, QgsProject,
-                       QgsProviderRegistry, QgsReadWriteContext, QgsSettings)
+                       QgsProviderRegistry, QgsReadWriteContext, QgsRenderContext,
+                       QgsSettings)
 from qgis.PyQt.QtCore import QSettings, Qt
 from qgis.PyQt.QtWidgets import (QAction, QApplication, QDialog, QDialogButtonBox, QFileDialog, QLabel, QMessageBox,
                                  QPlainTextEdit, QProgressDialog, QVBoxLayout)
 from qgis.PyQt.QtXml import QDomDocument
 
 from .coeur.lyrx2qlr import __version__, api
+from .coeur.lyrx2qlr.bibliotheque_svg import a_la_suite, dans_les_dossiers
 from .coeur.lyrx2qlr.catalogue import Catalogue
 from .coeur.lyrx2qlr.rapport import Rapport
 from .coeur.lyrx2qlr.sources import anonymiser
@@ -146,6 +148,21 @@ class Lyrx2QlrPlugin:
             conseil = self.t("conseil-oracle") if nom == "oracle" else ""
             rapport.avertir("fichier", self.t("fournisseur-absent", nom=nom, raison=raison, conseil=conseil))
 
+    def _symboles_svg(self, couche=None):
+        """Résolveur des symboles SVG que le fichier ne fait que nommer : dossier du projet, dossiers des SVG
+        de la couche exportée, puis bibliothèque SVG de QGIS (réglage « Chemins SVG » compris)."""
+        dossiers = [QgsProject.instance().absolutePath()]
+        if couche is not None and getattr(couche, "renderer", None) and couche.renderer():
+            a_voir = list(couche.renderer().symbols(QgsRenderContext()))
+            while a_voir:
+                for c in a_voir.pop().symbolLayers():
+                    if c.subSymbol():
+                        a_voir.append(c.subSymbol())
+                    chemin = c.path() if c.layerType() == "SvgMarker" else c.svgFilePath() if c.layerType() == "SVGFill" else ""
+                    if os.path.isabs(chemin) and not chemin.replace("\\", "/").startswith("//"):
+                        dossiers.append(os.path.dirname(chemin))
+        return a_la_suite(dans_les_dossiers(dossiers), dans_les_dossiers(QgsApplication.svgPaths()))
+
     def _verifier_couches(self, nouvelles, rapport: Rapport):
         disponibles = set(QgsProviderRegistry.instance().providerList())
         for couche in nouvelles:
@@ -229,7 +246,8 @@ class Lyrx2QlrPlugin:
         if not ok:
             QMessageBox.critical(self.iface.mainWindow(), "lyrx2qlr", self.t("description-impossible", erreur=erreur))
             return
-        resultat = api.convertir(bytes(document.toByteArray()), f"{nom}.qlr", self.catalogue, self.garder_source)
+        resultat = api.convertir(bytes(document.toByteArray()), f"{nom}.qlr", self.catalogue, self.garder_source,
+                                 self._symboles_svg(couche))
         if resultat.reussi:
             Path(chemin).write_bytes(resultat.donnees)
             resultat.rapport.sens = ".qlr → .lyrx"
@@ -260,7 +278,7 @@ class Lyrx2QlrPlugin:
             progres.setLabelText(f.name)
             QApplication.processEvents()
             cible = Path(sortie) / f.parent.relative_to(entree)
-            r = api.convertir_fichier(f, cible, self.catalogue, self.garder_source)
+            r = api.convertir_fichier(f, cible, self.catalogue, self.garder_source, self._symboles_svg())
             echecs += 0 if r.reussi else 1
             pertes += 1 if r.rapport.compter("perte") else 0
             textes.append(r.rapport.en_texte(self.langue))

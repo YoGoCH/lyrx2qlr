@@ -1,21 +1,39 @@
 """Lecture d'un fichier .qlr (ou .qml) de QGIS vers le modèle neutre."""
 from __future__ import annotations
 
+import base64
 import copy
 import re
 # Contrôle de sécurité (B405) : éléments seulement ; la lecture passe par xml_sur.lire
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import dynamiques, sources, syntaxe, xml_sur
-from .bibliotheque_svg import Resolveur
+from . import dynamiques, sources, svg as dessin_svg, syntaxe, xml_sur
+from .bibliotheque_svg import TAILLE_MAX, Resolveur, est_distant, nom_court
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, rotation_depuis_qgis, vide_en_aucun)
+from .dessins import DessinRefuse
 from .proprietes import Convertisseur, ProprietesXml, est_trivial, lire_qgis
 from .rapport import Rapport
 
 _GEOM = {"Point": "point", "Line": "ligne", "Polygon": "surface", "0": "point", "1": "ligne", "2": "surface"}
+
+# Symboles SVG
+_MAX_POINTS_SVG = 200_000  # points de dessin ajoutés par les symboles SVG d'un même fichier
+_PAS_TEMOIN = 24  # pas maximal (pt) du semis qui remplace un motif SVG manquant
+_NOTES_PERDUES = ("texte du SVG", "image du SVG", "motif de remplissage du SVG", "découpe, masque ou filtre",
+                  "contenu étranger")
+_CONSEIL_SVG = "Mettre le fichier .svg à côté du .qml (ou le déposer avec lui dans la page) et refaire la conversion."
+
+
+class _SvgAbsent(Exception):
+    """Le symbole SVG ne peut pas être dessiné ; le message dit pourquoi (suite de « Symbole SVG « X » »)."""
+
+
+def _visible(couleur: Optional[list]) -> bool:
+    """Couleur qui se voit sur un fond blanc."""
+    return bool(couleur) and couleur[3] > 0 and min(couleur[:3]) < 240
 
 
 def _niveau(couche: ET.Element) -> int:
@@ -45,6 +63,9 @@ class LecteurQlr:
         self.svg = svg  # donne le contenu d'un symbole SVG que le fichier ne fait que nommer
         self.rapport = rapport
         self.conv = Convertisseur(catalogue, rapport)
+        self._svg_trouves: dict[str, Optional[bytes]] = {}  # nom → contenu : un fichier n'est lu qu'une fois
+        self._svg_dessins: dict[tuple, object] = {}  # (contenu, couleurs…) → dessin, ou raison du refus
+        self._points_svg = 0
 
     # -- document -------------------------------------------------------------
     def lire(self, donnees: bytes | str) -> Document:
@@ -461,6 +482,21 @@ class LecteurQlr:
                     symbole.couches.append(cs)
                 self._dynamiques_restantes(bruts, consommees, ou_c)
                 continue
+            if classe in ("SvgMarker", "SVGFill"):
+                if classe == "SvgMarker":
+                    cs, facteur = self._marqueur_svg(couche, props, ou_c)
+                    nouvelles = [cs]
+                else:
+                    nouvelles, facteur = self._remplissage_svg(couche, props, ou_c), 1
+                if nouvelles:
+                    self._dynamiques(nouvelles[0], bruts, props, consommees, ou_c)
+                    self._multiplier_taille(nouvelles[0], facteur, ou_c)
+                for cs in nouvelles:
+                    cs.actif = cs.actif and actif
+                    cs.niveau = _niveau(couche)
+                    symbole.couches.append(cs)
+                self._dynamiques_restantes(bruts, consommees, ou_c)
+                continue
             virtuelles = [(classe, props, couche.find("symbol"))]
             for d in self.cat.decompositions:
                 if d["classe"] == classe and conditions_remplies(d.get("si"), props.get):
@@ -476,6 +512,187 @@ class LecteurQlr:
                     symbole.couches.append(cs)
             self._dynamiques_restantes(bruts, consommees, ou_c)
         return symbole
+
+    # -- symboles SVG ---------------------------------------------------------
+    def _marqueur_svg(self, couche: ET.Element, props: dict, ou: str) -> tuple[CoucheSymbole, float]:
+        """SvgMarker → marqueur dessiné, ou cercle témoin si le SVG manque ; et le facteur entre la taille
+        de QGIS (largeur du SVG) et la taille neutre (côté du carré du dessin)."""
+        entree = self.cat.couche_pour_ecriture("marqueur_vectoriel", "qgis")
+        communes = [p for p in entree["proprietes"] if p["type"] != "dessin"]
+        valeurs, utilisees = lire_qgis(self.conv, communes, props.get, ou)
+        taille = valeurs.get("taille") or 0
+        fond, trait, largeur = self._peintures_svg(props, "outline_width_unit", ou)
+        utilisees |= set(entree["qgis"].get("fixe", {}))
+        utilisees |= {"name", "color", "outline_color", "outline_width", "outline_width_unit", "fill", "outline",
+                      "outline-width", "parameters"}
+        self._non_utilisees("SvgMarker", props, utilisees, ou)
+        self._options_svg_non_reprises(couche, props, ou)
+        try:
+            dessin, facteur, _ = self._dessiner_svg(props.get("name", ""), fond, trait, largeur / taille if taille else 0, ou)
+        except _SvgAbsent as e:
+            self.rapport.perte(ou, f"Symbole SVG « {self._nom_svg(props.get('name', ''))} » {e} : "
+                                   "remplacé par un cercle de même taille et de même couleur.", _CONSEIL_SVG)
+            temoin = {"forme": "circle", "taille": taille, "couleur": fond}
+            if largeur > 0:
+                temoin.update(couleur_contour=trait, largeur_contour=largeur)
+            if not _visible(fond) and not (largeur > 0 and _visible(trait)):  # un témoin doit se voir
+                temoin.update(couleur_contour=[80, 80, 80, 255], largeur_contour=0.5)
+            temoin.update({k: v for k, v in valeurs.items() if k != "taille"})
+            return CoucheSymbole(type="marqueur_simple", props=temoin), 1
+        valeurs.update(dessin=dessin, taille=round(taille * facteur, 6))
+        return CoucheSymbole(type="marqueur_vectoriel", props=valeurs), facteur
+
+    def _remplissage_svg(self, couche: ET.Element, props: dict, ou: str) -> list[CoucheSymbole]:
+        """SVGFill → marqueur dessiné en grille (ArcGIS Pro n'a pas de remplissage SVG), puis, au-dessus,
+        les couches du contour."""
+        largeur_carreau = self._longueur_svg(props.get("width"), 20, props.get("pattern_width_unit"), ou)
+        fond, trait, largeur = self._peintures_svg(props, "svg_outline_width_unit", ou)
+        angle = (-self._nombre_svg(props.get("angle"), 0)) % 360
+        utilisees = {"svgFile", "data", "width", "pattern_width_unit", "color", "outline_color", "outline_width",
+                     "outline_width_unit", "svg_outline_width_unit", "angle", "parameters"}
+        self._non_utilisees("SVGFill", props, utilisees, ou)
+        self._options_svg_non_reprises(couche, props, ou)
+        couches: list[CoucheSymbole] = []
+        if largeur_carreau <= 0:
+            self.rapport.perte(ou, "Remplissage SVG de largeur nulle : motif non converti.")
+        else:
+            nom = props.get("svgFile") or ""
+            if not nom and props.get("data"):  # ancien format : le SVG en hexadécimal
+                try:
+                    nom = "base64:" + base64.b64encode(bytes.fromhex(props["data"])).decode("ascii")
+                except ValueError:
+                    pass
+            pas_x = pas_y = max(largeur_carreau, 0.5)
+            try:
+                dessin, facteur, proportion = self._dessiner_svg(nom, fond, trait, largeur / largeur_carreau, ou)
+                pas_y = round(max(largeur_carreau * proportion, 0.5), 6)  # un pas quasi nul bloquerait le dessin
+                cs = CoucheSymbole(type="marqueur_vectoriel",
+                                   props={"dessin": dessin, "taille": round(largeur_carreau * facteur, 6), "angle": angle})
+                self.rapport.info(ou, "Remplissage SVG écrit en grille de marqueurs dessinés (ArcGIS Pro n'a pas de "
+                                      "remplissage SVG) : même dessin, la position du motif peut différer.")
+            except _SvgAbsent as e:
+                self.rapport.perte(ou, f"Symbole SVG « {self._nom_svg(nom)} » {e} : remplacé par un semis de points de "
+                                       "même couleur.", _CONSEIL_SVG)
+                diametre = round(min(max(largeur_carreau / 8, 1.5), 4), 6)
+                pas_x = pas_y = min(pas_x, _PAS_TEMOIN)  # au pas du motif, un grand carreau ne laisserait rien voir
+                cs = CoucheSymbole(type="marqueur_simple", props={
+                    "forme": "circle", "taille": diametre, "angle": 0,
+                    "couleur": fond if _visible(fond) else [80, 80, 80, 255]})
+            cs.placement = Placement(type="grille_surface", props={
+                "pas_x": pas_x, "pas_y": pas_y, "angle": angle, "decoupage": "decouper"})
+            couches.append(cs)
+        contour = self.lire_symbole(couche.find("symbol"), ou + " > sous-symbole")
+        for cs in (contour.couches if contour else []):
+            if contour.opacite < 1:  # opacité du symbole de contour : reportée sur ses couleurs
+                for cle, valeur in cs.props.items():
+                    if "couleur" in cle and isinstance(valeur, list) and len(valeur) == 4:
+                        cs.props[cle] = [*valeur[:3], round(valeur[3] * contour.opacite)]
+            couches.append(cs)
+        return couches
+
+    @staticmethod
+    def _nombre_svg(texte: Optional[str], defaut: float) -> float:
+        try:
+            x = float(texte)
+        except (TypeError, ValueError):
+            return defaut
+        return x if abs(x) <= 1e9 else defaut  # écarte aussi « nan » et « inf »
+
+    def _longueur_svg(self, texte: Optional[str], defaut: float, unite: Optional[str], ou: str) -> float:
+        """Longueur en points (« defaut » est la valeur de QGIS, en millimètres) ; zéro reste zéro, sans message."""
+        x = self._nombre_svg(texte, defaut)
+        return round(self.conv.vers_points(x, unite, ou), 6) if x > 0 else 0
+
+    def _peintures_svg(self, props: dict, cle_unite: str, ou: str) -> tuple[list, list, float]:
+        """Couleur, couleur de contour et épaisseur du contour (pt) qui remplacent les « param(…) » du SVG."""
+        fond = self.conv.couleur_qgis_vers_pivot(props.get("color") or props.get("fill")) or [0, 0, 0, 255]
+        trait = self.conv.couleur_qgis_vers_pivot(props.get("outline_color") or props.get("outline")) or [35, 35, 35, 255]
+        largeur = self._longueur_svg(props.get("outline_width", props.get("outline-width")), 0.2,
+                                     props.get(cle_unite) or props.get("outline_width_unit"), ou)
+        return fond, trait, largeur
+
+    def _options_svg_non_reprises(self, couche: ET.Element, props: dict, ou: str) -> None:
+        parametres = couche.find("Option/Option[@name='parameters']")
+        if parametres is not None and len(parametres):
+            self.rapport.avertir(ou, "Paramètres nommés du SVG non repris : le SVG garde ses valeurs par défaut.")
+        if props.get("fixedAspectRatio") not in (None, "", "0"):
+            self.rapport.avertir(ou, "Proportions forcées du symbole SVG non reprises : le dessin garde les siennes.")
+        if any(props.get(f"{sens}_anchor_point", "1") != "1" for sens in ("horizontal", "vertical")):
+            self.rapport.avertir(ou, "Point d'ancrage du symbole SVG non repris : le dessin est centré sur le point.")
+
+    @staticmethod
+    def _nom_svg(nom: str) -> str:
+        """Nom montré dans le rapport : jamais le chemin."""
+        if not nom.strip():
+            return "sans nom"
+        if nom.strip().startswith("base64:"):
+            return "intégré au fichier"
+        return "".join(c for c in nom_court(nom) if c.isprintable())[:80] or "sans nom"
+
+    def _chercher_svg(self, nom: str) -> Optional[bytes]:
+        if nom not in self._svg_trouves:
+            try:
+                self._svg_trouves[nom] = self.svg(nom) if self.svg else None
+            except (OSError, ValueError):
+                self._svg_trouves[nom] = None
+        return self._svg_trouves[nom]
+
+    def _dessiner_svg(self, nom: str, fond: list, trait: list, largeur: float, ou: str) -> tuple[list, float, float]:
+        """Nom d'un SVG (ou son contenu « base64: ») → (dessin, facteur, proportion). largeur : épaisseur du
+        contour / largeur du SVG. Lève _SvgAbsent."""
+        nom = nom.strip()
+        contenu = None
+        if nom.startswith("base64:"):
+            try:
+                contenu = base64.b64decode(nom[len("base64:"):])
+            except ValueError as e:
+                raise _SvgAbsent("illisible ou refusé (SVG illisible)") from e
+        elif est_distant(nom):
+            raise _SvgAbsent("désigné par une adresse web ou un chemin réseau (jamais ouvert)")
+        elif nom:
+            contenu = self._chercher_svg(nom)
+        if contenu is None:
+            raise _SvgAbsent("introuvable")
+        if len(contenu) > TAILLE_MAX:
+            raise _SvgAbsent("illisible ou refusé (plus de 1 Mo)")
+        cle = (contenu, tuple(fond), tuple(trait), round(largeur, 6))
+        if cle not in self._svg_dessins:
+            try:
+                self._svg_dessins[cle] = dessin_svg.depuis_svg(xml_sur.lire(contenu),
+                                                               {"fond": fond, "trait": trait, "largeur": largeur})
+            except DessinRefuse as e:
+                self._svg_dessins[cle] = f"illisible ou refusé ({e})"
+            except xml_sur.XmlRefuse:
+                self._svg_dessins[cle] = "illisible ou refusé (XML refusé)"
+            # ET.ParseError est une SyntaxError ; un encodage inconnu, une LookupError
+            except (ValueError, ArithmeticError, SyntaxError, LookupError, RecursionError, TypeError, AttributeError):
+                self._svg_dessins[cle] = "illisible ou refusé (SVG illisible)"
+        resultat = self._svg_dessins[cle]
+        if isinstance(resultat, str):
+            raise _SvgAbsent(resultat)
+        dessin, facteur, proportion, notes = resultat
+        court = self._nom_svg(nom)
+        for note in notes:
+            signaler = self.rapport.perte if note.startswith(_NOTES_PERDUES) else self.rapport.avertir
+            signaler(ou, f"Symbole SVG « {court} » : {note}.")
+        if not dessin:
+            raise _SvgAbsent("sans aucun dessin repris")
+        points = sum(len(contour) for g in dessin for contour in g["contours"])
+        if self._points_svg + points > _MAX_POINTS_SVG:
+            raise _SvgAbsent("trop détaillé pour ce fichier (plus de 200 000 points de dessin en tout)")
+        self._points_svg += points
+        return dessin, facteur, proportion
+
+    def _multiplier_taille(self, cs: CoucheSymbole, facteur: float, ou: str) -> None:
+        """Taille calculée pour chaque entité : comptée en côté du carré du dessin, comme la taille fixe."""
+        if "taille" not in cs.dynamiques:
+            return
+        try:
+            cs.dynamiques["taille"] = dynamiques.multiplier(cs.dynamiques["taille"], facteur)
+        except dynamiques.NonConvertible as e:
+            del cs.dynamiques["taille"]
+            self.rapport.perte(ou, f"Taille définie par les données d'un symbole SVG non convertie ({e}) : "
+                                   "la valeur fixe est gardée.")
 
     def _dynamiques(self, cs: CoucheSymbole, bruts: dict, props: dict, consommees: set, ou: str) -> None:
         """Propriétés définies par les données de la couche QGIS que la couche neutre sait porter."""
