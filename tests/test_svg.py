@@ -68,10 +68,13 @@ def _messages(rapport: Rapport, niveau: str) -> list[str]:
 
 # -- marqueurs -------------------------------------------------------------------------------------------
 def test_marqueur_integre_dessine_a_la_bonne_taille():
-    couches, rapport = _convertir(_marqueur(_b64(HAUT), angle="15", offset="3,4", offset_unit="Point"))
+    couches, rapport = _convertir(_marqueur(_b64(HAUT), angle="15"))
     (m,) = couches
     assert m["type"] == "CIMVectorMarker" and m["size"] == 20  # largeur 10 pt, hauteur 20 pt
-    assert m["rotation"] == 345 and (m["offsetX"], m["offsetY"]) == (3, -4)
+    assert m["rotation"] == 345
+    # sans angle : avec un angle, QGIS tourne aussi le décalage (voir test_dessins.py)
+    (d,), _ = _convertir(_marqueur(_b64(HAUT), offset="3,4", offset_unit="Point"))
+    assert (d["offsetX"], d["offsetY"]) == (3, -4)
     remplissage = next(c for c in m["markerGraphics"][0]["symbol"]["symbolLayers"] if c["type"] == "CIMSolidFill")
     assert remplissage["color"]["values"] == [200, 30, 30, 100]
     assert not _messages(rapport, "perte")
