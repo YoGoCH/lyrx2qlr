@@ -24,7 +24,7 @@ MAX_PROFONDEUR = 32
 MAX_STYLE = 100_000  # caractères d'une feuille de style
 MAX_REGLES = 500
 MAX_TRANSFORMATION = 10_000  # caractères d'un attribut « transform »
-MAX_TRAVAIL = 3_000_000  # calculs de remplissage pour un SVG entier : environ une seconde
+MAX_TRAVAIL = 1_500_000  # calculs de remplissage pour tous les SVG d'un fichier : environ une demi-seconde
 DEBORDEMENT = 1  # ce qui sort du cadre du SVG sans qu'on le voie, pour un dessin de 100 de côté
 
 _NOMBRE = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
@@ -296,25 +296,32 @@ def _forme(nom: str, texte: str) -> tuple[list, int]:
 
 
 @lru_cache(maxsize=32)
-def _forme_remplie(nom: str, texte: str) -> tuple[Optional[list], bool, int]:
+def _forme_remplie(nom: str, texte: str, limite: int) -> tuple[Optional[list], bool, int]:
     """(contours à remplir en pair-impair, ou None si on ne sait pas ; ce sont les contours d'origine ; travail fait)."""
     contours = [points for points, _ in _forme(nom, texte)[0]]
-    resultat, travail = remplir(contours)
+    resultat, travail = remplir(contours, limite)
     return resultat, resultat is contours, travail
 
 
 # == SVG -> dessin =====================================================================================
-def depuis_svg(racine: Any, parametres: dict) -> tuple[list, float, float, list[str]]:
+def budget_neuf() -> dict:
+    """Calculs de remplissage permis pour un fichier, et ceux déjà faits : un même tracé n'est compté qu'une fois."""
+    return {"reste": MAX_TRAVAIL, "faits": {}}
+
+
+def depuis_svg(racine: Any, parametres: dict, budget: Optional[dict] = None) -> tuple[list, float, float, list[str]]:
     """Élément racine d'un SVG → (dessin, facteur, proportion, notes).
 
     - parametres : {"fond": [r, v, b, a], "trait": [r, v, b, a], "largeur": épaisseur du trait / largeur du SVG},
       les valeurs de la couche QGIS qui remplacent « param(fill) », « param(outline) » et « param(outline-width) » ;
+    - budget : voir budget_neuf, commun aux SVG d'un même fichier : une fois épuisé, les tracés à remplir ne sont
+      plus calculés (une note le dit) ;
     - facteur : taille neutre (côté du carré) = taille QGIS (largeur du SVG) × facteur ;
     - proportion : hauteur / largeur du SVG ;
     - notes : ce qui n'a pas été repris tel quel, en français.
 
     Lève DessinRefuse (ou une autre ValueError) si le SVG est illisible ou trop complexe."""
-    return _LecteurSvg(racine, parametres).lire()
+    return _LecteurSvg(racine, parametres, budget).lire()
 
 
 def _nom(element: Any) -> str:
@@ -333,13 +340,13 @@ def _declarations(texte: Optional[str]) -> dict[str, str]:
 
 
 class _LecteurSvg:
-    def __init__(self, racine: Any, parametres: dict):
+    def __init__(self, racine: Any, parametres: dict, budget: Optional[dict] = None):
         self.racine = racine
         self.parametres = parametres
         self.notes: set[str] = set()
         self.graphiques: list = []
         self.compte = 0  # points et éléments déjà lus
-        self.travail = 0  # calculs de remplissage déjà faits
+        self.budget = budget_neuf() if budget is None else budget
         self.deja: dict[tuple, Any] = {}  # style et forme des éléments déjà lus : <use> peut les répéter
         self.regles: dict[str, dict] = {}  # sélecteur → propriétés
         self.nombre_regles = 0
@@ -483,7 +490,7 @@ class _LecteurSvg:
     # -- éléments -----------------------------------------------------------------
     def _compter(self, nombre: int) -> None:
         self.compte += nombre
-        if self.compte > MAX_POINTS or len(self.graphiques) > MAX_GRAPHIQUES or self.travail > MAX_TRAVAIL:
+        if self.compte > MAX_POINTS or len(self.graphiques) > MAX_GRAPHIQUES:
             raise DessinRefuse("SVG trop complexe")
 
     def _visiter(self, e: Any, matrice: Matrice, herite: dict, opacite: float, profondeur: int, par_use: bool = False) -> None:
@@ -613,8 +620,11 @@ class _LecteurSvg:
         if fond:  # le SVG remplit aussi un tracé ouvert, sans le fermer d'un trait
             pleins = [points for points, _ in places]
             if style.get("fill-rule") != "evenodd" and nom in _TEXTES:
-                remplis, inchanges, travail = _forme_remplie(nom, e.get(_TEXTES[nom]) or "")
-                self.travail += travail
+                cle = nom, e.get(_TEXTES[nom]) or ""
+                if cle not in self.budget["faits"]:
+                    self.budget["faits"][cle] = _forme_remplie(*cle, self.budget["reste"])
+                    self.budget["reste"] -= self.budget["faits"][cle][2]
+                remplis, inchanges, _ = self.budget["faits"][cle]
                 if remplis is None:
                     self.notes.add("tracé du SVG à très nombreux contours : trous à vérifier")
                 elif not inchanges:

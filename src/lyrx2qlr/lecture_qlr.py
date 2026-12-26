@@ -13,7 +13,7 @@ from .bibliotheque_svg import TAILLE_MAX, Resolveur, est_distant, est_reseau, no
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, rotation_depuis_qgis, vide_en_aucun)
-from .dessins import DessinRefuse
+from .dessins import DessinRefuse, appliquer, contours_cim, ecart
 from .proprietes import Convertisseur, ProprietesXml, est_trivial, largeur_image, lire_qgis
 from .rapport import Rapport
 
@@ -38,6 +38,8 @@ _EFFETS_NULS = {"drawSource": {"opacity": 1, "blend_mode": 0},
                           "opacity": 1, "blend_mode": 0},
                 "transform": {"reflect_x": 0, "reflect_y": 0, "rotation": 0, "scale_x": 1, "scale_y": 1,
                               "shear_x": 0, "shear_y": 0, "translate_x": 0, "translate_y": 0}}
+_SENS_DU_CONTOUR = ("Marqueurs orientés ou décalés le long du contour d'une surface : ArcGIS Pro suit le contour en sens horaire, "
+                    "QGIS dans le sens des données (« Forcer la règle de la main droite » est décoché). Côté à vérifier.")
 _CONSEIL_EFFET = "Si l'effet compte, le refaire à la main dans ArcGIS Pro."
 
 
@@ -114,6 +116,7 @@ class LecteurQlr:
         self._svg_trouves: dict[str, Optional[bytes]] = {}  # nom → contenu : un fichier n'est lu qu'une fois
         self._svg_dessins: dict[tuple, object] = {}  # (contenu, couleurs…) → dessin, ou raison du refus
         self._points_svg = 0
+        self._budget_svg = dessin_svg.budget_neuf()
 
     # -- document -------------------------------------------------------------
     def lire(self, donnees: bytes | str) -> Document:
@@ -532,6 +535,8 @@ class LecteurQlr:
                     cs.actif = cs.actif and actif
                     cs.niveau = _niveau(couche)
                     symbole.couches.append(cs)
+                if genre == "surface" and actif and s.get("force_rhr", "0") != "1" and self._depend_du_sens(pprops, sous):
+                    self.rapport.avertir(ou_c, _SENS_DU_CONTOUR)
                 self._dynamiques_restantes(bruts, consommees, ou_c)
                 continue
             if classe in ("SvgMarker", "SVGFill"):
@@ -567,6 +572,26 @@ class LecteurQlr:
                     symbole.couches.append(cs)
             self._dynamiques_restantes(bruts, consommees, ou_c)
         return symbole
+
+    def _depend_du_sens(self, placement: dict, marqueur: Optional[Symbole]) -> bool:
+        """Vrai si des marqueurs posés le long d'un contour changent quand il est parcouru dans l'autre sens : ils sont
+        décalés d'un côté, ou tournés avec lui sans être pareils à l'endroit et à l'envers."""
+        couches = [cs for cs in (marqueur.couches if marqueur else []) if cs.actif]
+        if "orienter" not in placement or not couches:
+            return False
+        return bool(placement.get("decalage")) or bool(placement["orienter"]) and any(
+            cs.props.get("decalage_x") or cs.props.get("decalage_y") or not self._pareil_a_l_envers(cs) for cs in couches)
+
+    def _pareil_a_l_envers(self, cs: CoucheSymbole) -> bool:
+        """Vrai pour un cercle, un carré, une croix… : un demi-tour n'y change rien."""
+        if cs.type == "marqueur_vectoriel":
+            formes = [g["contours"] for g in cs.props.get("dessin") or []]
+        else:
+            forme = next((f for f in self.cat.formes["formes"] if f["qgis"] == cs.props.get("forme")), {})
+            if cs.type != "marqueur_simple" or not forme.get("cim_geometrie"):
+                return False
+            formes = [contours_cim(forme["cim_geometrie"])]
+        return all(ecart(c, [[appliquer((-1, 0, 0, -1, 0, 0), p) for p in contour] for contour in c]) < 0.05 for c in formes)
 
     # -- symboles SVG ---------------------------------------------------------
     def _marqueur_svg(self, couche: ET.Element, props: dict, ou: str) -> tuple[CoucheSymbole, float]:
@@ -718,7 +743,7 @@ class LecteurQlr:
         if cle not in self._svg_dessins:
             try:
                 self._svg_dessins[cle] = dessin_svg.depuis_svg(xml_sur.lire(contenu),
-                                                               {"fond": fond, "trait": trait, "largeur": largeur})
+                                                               {"fond": fond, "trait": trait, "largeur": largeur}, self._budget_svg)
             except DessinRefuse as e:
                 self._svg_dessins[cle] = f"illisible ou refusé ({e})"
             except xml_sur.XmlRefuse:

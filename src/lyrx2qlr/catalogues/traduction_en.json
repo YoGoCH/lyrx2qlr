@@ -160,6 +160,8 @@
     "Étirement en largeur d'un caractère non repris : QGIS dessine le caractère à ses proportions.": "Horizontal stretch of a character not converted: QGIS draws the character with its own proportions.",
     "Décalage d'un texte dans un marqueur non repris : position à vérifier.": "Offset of a text inside a marker not converted: check the position.",
     "Couleur illisible d'un élément du marqueur : non dessiné.": "Unreadable color of a marker element: not drawn.",
+    "Marqueur ArcGIS sans aucun dessin (ni forme, ni texte) : la couche n'est pas reprise.": "ArcGIS marker without any drawing (no shape, no text): the layer is not converted.",
+    "Marqueurs orientés ou décalés le long du contour d'une surface : ArcGIS Pro suit le contour en sens horaire, QGIS dans le sens des données (« Forcer la règle de la main droite » est décoché). Côté à vérifier.": "Rotated or offset markers along a polygon outline: ArcGIS Pro follows the outline clockwise, QGIS follows the direction of the data (“Force right-hand rule” is unchecked). Check the side.",
     "Taille du symbole SVG définie par les données : dans ArcGIS Pro, l'épaisseur du contour grandit avec le symbole (dans QGIS, une partie des traits garde la sienne).": "Data-defined size of the SVG symbol: in ArcGIS Pro, the outline width grows with the symbol (in QGIS, some of the strokes keep theirs).",
     "Halo du symbole non converti.": "Symbol halo not converted.",
     "Proportions de l'image inconnues : sa taille est reprise comme si elle était carrée.": "Unknown image proportions: its size is taken as if it were square.",

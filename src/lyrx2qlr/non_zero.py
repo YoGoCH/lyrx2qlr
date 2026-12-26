@@ -14,26 +14,26 @@ from typing import Optional
 
 from .dessins import aplati
 
-MAX_TRAVAIL = 1_500_000  # environ une demi-seconde pour un seul tracé
-
 
 class _TropLong(Exception):
     pass
 
 
-def remplir(contours: list) -> tuple[Optional[list], int]:
+def remplir(contours: list, limite: int) -> tuple[Optional[list], int]:
     """Contours d'un tracé SVG → (contours à lire en pair-impair, travail fait).
 
     Les contours sont rendus tels quels (le même objet) quand les deux règles donnent le même dessin, et None
-    quand le tracé est trop complexe pour le savoir."""
+    quand le tracé est trop complexe pour le savoir avec ce travail (« limite »)."""
     if sum(len(c) for c in contours) < 5 and len(contours) == 1 and all(len(p) == 2 for p in contours[0]):
         return contours, 1  # un triangle
-    calcul = _Calcul(contours, 8)
+    if limite <= 0:
+        return None, 0
+    calcul = _Calcul(contours, 8, limite)
     try:
         resultat = calcul.lire()
         if resultat is None:  # il faut couper : les courbes sont suivies de plus près
-            fin = _Calcul(contours, 24)
-            fin.travail = calcul.travail
+            fin = _Calcul(contours, 24, limite)
+            fin.travail += calcul.travail
             calcul = fin
             resultat = calcul.lire() or calcul.couper()
     except _TropLong:
@@ -42,9 +42,9 @@ def remplir(contours: list) -> tuple[Optional[list], int]:
 
 
 class _Calcul:
-    def __init__(self, contours: list, morceaux: int):
+    def __init__(self, contours: list, morceaux: int, limite: int):
         self.contours = contours
-        self.travail = 0
+        self.limite = limite
         self.anneaux = [self._propre(aplati(c, morceaux)) for c in contours]
         xs = [p[0] for a in self.anneaux for p in a]
         ys = [p[1] for a in self.anneaux for p in a]
@@ -57,6 +57,7 @@ class _Calcul:
                 b = anneau[(j + 1) % len(anneau)]
                 if a != b:
                     self.segments.append((min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]), a, b, i, j))
+        self.travail = len(self.segments)
 
     @staticmethod
     def _propre(points: list) -> list:
@@ -71,7 +72,7 @@ class _Calcul:
 
     def _compter(self, nombre: int) -> None:
         self.travail += nombre
-        if self.travail > MAX_TRAVAIL:
+        if self.travail > self.limite:
             raise _TropLong
 
     # -- croisements ------------------------------------------------------------

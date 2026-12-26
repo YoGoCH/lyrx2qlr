@@ -226,11 +226,58 @@ def _entoure(contours, x, y):
 ])
 def test_remplissage_non_nul_exact(trace):
     contours = [points for points, _ in svg.tracer(trace)]
-    remplis, _ = non_zero.remplir(contours)
+    remplis, _ = non_zero.remplir(contours, svg.MAX_TRAVAIL)
     for i in range(40):
         for j in range(40):
             x, y = i * 2.5 + 0.61, j * 2.5 + 0.83
             assert (_entoure(contours, x, y)[0] != 0) == (_entoure(remplis, x, y)[1] % 2 == 1), (x, y)
+
+
+def test_calculs_de_remplissage_bornes_pour_tout_le_fichier(catalogue):
+    """Des dizaines de tracés emmêlés : la conversion reste rapide et le rapport dit ce qui n'est pas calculé."""
+    couches = ""
+    for j in range(60):
+        points = "L".join(f"{(i * 7919 + j * 31) % 199} {(i * 104729 + j * 17) % 197}" for i in range(400))
+        contenu = base64.b64encode(_svg(f'<path d="M{points}z"/>').encode()).decode()
+        couches += (f'<layer class="SvgMarker" enabled="1"><Option type="Map"><Option name="name" value="base64:{contenu}"/>'
+                    '<Option name="size" value="5"/></Option></layer>')
+    qml = ('<qgis version="3.44"><renderer-v2 type="singleSymbol"><symbols><symbol type="marker" name="0" alpha="1">'
+           f'{couches}</symbol></symbols></renderer-v2><layerGeometryType>0</layerGeometryType></qgis>')
+    debut = time.perf_counter()
+    resultat = api.convertir(qml.encode(), "x.qml", catalogue)
+    assert time.perf_counter() - debut < 4  # deux secondes au plus sur un poste libre
+    assert resultat.reussi and any("trous à vérifier" in e.message for e in resultat.rapport.entrees)
+
+
+def test_meme_trace_compte_une_seule_fois():
+    trace = _svg('<path d="M50 5L79 95L3 38L97 38L21 95z" fill="param(fill)"/>')
+    budget = svg.budget_neuf()
+    restes = []
+    for rouge in range(4):
+        dessin, _, _, notes = svg.depuis_svg(xml_sur.lire(trace.encode()), {"fond": [rouge, 0, 0, 255]}, budget)
+        restes.append(budget["reste"])
+        assert notes == [] and dessin
+    assert restes[0] < svg.MAX_TRAVAIL and len(set(restes)) == 1
+    epuise = {**svg.budget_neuf(), "reste": 0}
+    assert any("trous à vérifier" in n for n in svg.depuis_svg(xml_sur.lire(trace.encode()), {"fond": [0, 0, 0, 255]}, epuise)[3])
+
+
+def _surface_a_marqueurs(force_rhr="0", decalage="0", orienter="1", forme="circle", decalage_marqueur="0,0", genre="fill"):
+    return (f'<qgis version="3.44"><renderer-v2 type="singleSymbol"><symbols><symbol type="{genre}" name="0" alpha="1" force_rhr="{force_rhr}">'
+            '<layer class="MarkerLine" enabled="1"><Option type="Map"><Option name="placements" value="Interval"/><Option name="interval" value="5"/>'
+            f'<Option name="offset" value="{decalage}"/><Option name="rotate" value="{orienter}"/></Option>'
+            '<symbol type="marker" name="@0@0" alpha="1"><layer class="SimpleMarker" enabled="1"><Option type="Map">'
+            f'<Option name="name" value="{forme}"/><Option name="size" value="2"/><Option name="offset" value="{decalage_marqueur}"/></Option>'
+            f'</layer></symbol></layer></symbol></symbols></renderer-v2><layerGeometryType>{1 if genre == "line" else 2}</layerGeometryType></qgis>')
+
+
+@pytest.mark.parametrize("cas, annonce", [
+    ({}, False), ({"forme": "square"}, False), ({"forme": "cross"}, False), ({"decalage": "1"}, True), ({"forme": "triangle"}, True),
+    ({"decalage_marqueur": "0,1"}, True), ({"forme": "triangle", "orienter": "0"}, False), ({"decalage": "1", "force_rhr": "1"}, False),
+    ({"decalage": "1", "genre": "line"}, False)])
+def test_cote_des_marqueurs_de_contour_annonce(catalogue, cas, annonce):
+    resultat = api.convertir(_surface_a_marqueurs(**cas).encode(), "x.qml", catalogue)
+    assert any("sens horaire" in e.message for e in resultat.rapport.entrees) == annonce
 
 
 def test_bouts_et_coins_par_defaut_du_svg():

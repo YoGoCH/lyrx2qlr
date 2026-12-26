@@ -202,7 +202,8 @@ requêtes de page, couches raster, couches de groupe avec effets.
   vide avec `<>` ou `NOT IN` (exclue par QGIS, gardée par Arcade).
 - **Marqueurs le long du contour d'une surface** : ArcGIS parcourt le contour en sens horaire. L'option
   « Forcer la règle de la main droite » est donc écrite dans les symboles de surface pour QGIS, sinon les
-  marqueurs décalés ou orientés passeraient de l'autre côté du contour selon le sens des données.
+  marqueurs décalés ou orientés passeraient de l'autre côté du contour selon le sens des données. Dans l'autre
+  sens, si l'option est décochée dans QGIS et que ces marqueurs peuvent changer de côté, le rapport le dit.
 - **Substitutions de couleurs d'une image ArcGIS** (motifs BMP repeints) : l'image est repeinte
   et écrite en PNG pour QGIS. Pour une image d'un autre format, les substitutions sont
   perdues (avertissement).
