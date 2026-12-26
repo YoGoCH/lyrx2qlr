@@ -42,6 +42,7 @@ Les unités neutres sont :
 | `expressions.json` | Règles de traduction des expressions (Arcade, VBScript, Python, SQL ↔ QGIS) |
 | `formats.json` | Versions de fichiers lues et écrites |
 | `rendus.json` | Méthodes de rendu (symbole unique, catégories, classes) et celles non prises en charge |
+| `raster.json` | Rasters et services de cartes : rendus, rééchantillonnage, étirements, modes de fusion, sources, notation des tuiles, paramètres d'adresse jamais recopiés |
 | `ignorer.json` | Propriétés qu'on sait ne pas convertir et qu'il est inutile de signaler |
 | `traduction_en.json` | Traduction anglaise des messages du rapport (tout nouveau message y ajoute sa ligne) |
 

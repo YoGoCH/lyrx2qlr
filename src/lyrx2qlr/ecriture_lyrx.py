@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from . import chemins, dessins, dynamiques, json_indente, sources
+from . import chaleur, chemins, dessins, dynamiques, groupes, json_indente, raster, services, sources
 from .catalogue import Catalogue
 from .ecriture_qlr import identifiant
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole
@@ -50,11 +50,26 @@ class EcrivainLyrx:
     def ecrire(self, doc: Document) -> bytes:
         ecr = self.cat.formats["lyrx"]["ecriture"]
         definitions = []
-        uris = []
-        for i, couche in enumerate(doc.couches):
+        uris: list = []
+
+        def ouvrir(liste: list, g) -> list:
+            uri = f"CIMPATH=map/{identifiant(g.nom, 'groupe' + str(g.rang)).lower()}.json"
+            liste.append(uri)
+            definition = {"type": "CIMGroupLayer", "name": g.nom, "uRI": uri, "expanded": g.deplie, "layerType": "Operational",
+                          "showLegends": True, "visibility": g.visible, "displayCacheType": "None", "maxDisplayCacheAge": 5,
+                          "showPopups": True, "serviceLayerID": -1, "refreshRate": -1, "refreshRateUnit": "esriTimeUnitsSeconds",
+                          "blendingMode": "Alpha", "allowDrapingOnIntegratedMesh": True, "layers": []}
+            definitions.append(definition)
+            return definition["layers"]
+
+        for i, (couche, liste) in enumerate(groupes.parcourir(doc, uris, ouvrir)):
             uri = f"CIMPATH=map/{identifiant(couche.nom, str(i)).lower()}.json"
-            uris.append(uri)
-            definitions.append(self.ecrire_couche(couche, uri))
+            liste.append(uri)
+            if couche.raster is not None or couche.service is not None:
+                module = raster if couche.raster is not None else services
+                definitions.append(module.ecrire_lyrx(self.conv, couche, uri, f"Couche « {couche.nom} »"))
+            else:
+                definitions.append(self.ecrire_couche(couche, uri))
         document = {"type": "CIMLayerDocument", "version": ecr["version"], "build": ecr["build"],
                     "layers": uris, "layerDefinitions": definitions}
         return json_indente.ecrire(document).encode("utf-8")
@@ -141,6 +156,8 @@ class EcrivainLyrx:
         if rendu.type == "unique":
             classe = rendu.classes[0] if rendu.classes else Classe(rendu.symbole_defaut)
             return {"type": type_cim, "patch": "Default", "symbol": self.reference(classe.symbole, geometrie, ou), "label": classe.etiquette}
+        if rendu.type == "chaleur":
+            return {"type": type_cim, **chaleur.ecrire_lyrx(self.conv, rendu.chaleur)}
         r: dict = {"type": type_cim}
         if rendu.type == "categories":
             classes = []

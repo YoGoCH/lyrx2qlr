@@ -606,3 +606,5 @@ def anonymiser(couche: Couche) -> None:
     s = couche.source
     jeu = s.jeu or couche.nom
     couche.source = Source(jeu=jeu, a_reconnecter=True)
+    if couche.service is not None:
+        couche.service.adresse = ""

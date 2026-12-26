@@ -259,12 +259,12 @@ def test_valeurs_neutres_et_visibles(catalogue):
 
 # == lot 2 : ce qu'ArcGIS Pro a refusé ou corrigé en relisant nos fichiers ==================
 
-def test_fichier_sans_couche_vectorielle_ne_produit_rien(catalogue):
+def test_fichier_sans_couche_convertible_ne_produit_rien(catalogue):
     """Un .lyrx sans couche ne s'ouvre pas dans ArcGIS : pas de fichier, une erreur claire."""
-    raster = {"type": "CIMLayerDocument", "layers": ["CIMPATH=x.json"],
-              "layerDefinitions": [{"type": "CIMRasterLayer", "name": "image", "uRI": "CIMPATH=x.json"}]}
-    r = api.convertir(json.dumps(raster).encode(), "raster.lyrx", catalogue)
-    assert not r.reussi and r.donnees is None and "raster" in r.erreur
+    scene = {"type": "CIMLayerDocument", "layers": ["CIMPATH=x.json"],
+             "layerDefinitions": [{"type": "CIMSceneServiceLayer", "name": "scène", "uRI": "CIMPATH=x.json"}]}
+    r = api.convertir(json.dumps(scene).encode(), "scene.lyrx", catalogue)
+    assert not r.reussi and r.donnees is None and "Aucune couche" in r.erreur
     assert r.rapport.compter("perte") >= 1
 
 

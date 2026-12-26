@@ -8,20 +8,19 @@
     {"pivot": "unique", "lyrx": "CIMSimpleRenderer", "qgis": "singleSymbol"},
     {"pivot": "aucun", "lyrx": "CIMSimpleRenderer", "qgis": "nullSymbol", "_doc": "Rien n'est dessiné (les étiquettes restent). ArcGIS : symbole unique sans aucune couche de symbole."},
     {"pivot": "categories", "lyrx": "CIMUniqueValueRenderer", "qgis": "categorizedSymbol"},
-    {"pivot": "classes", "lyrx": "CIMClassBreaksRenderer", "qgis": "graduatedSymbol"}
+    {"pivot": "classes", "lyrx": "CIMClassBreaksRenderer", "qgis": "graduatedSymbol"},
+    {"pivot": "chaleur", "lyrx": "CIMHeatMapRenderer", "qgis": "heatmapRenderer"}
   ],
   "non_pris_en_charge": {
     "lyrx": {
       "CIMProportionalRenderer": "Symboles proportionnels",
       "CIMDotDensityRenderer": "Densité de points",
-      "CIMHeatMapRenderer": "Carte de chaleur",
       "CIMChartRenderer": "Diagrammes",
       "CIMDictionaryRenderer": "Dictionnaire de symboles",
       "CIMUniqueValueRendererWithVisualVariables": "Valeurs uniques avec variables visuelles"
     },
     "qgis": {
       "RuleRenderer": "Ensemble de règles",
-      "heatmapRenderer": "Carte de chaleur",
       "pointDisplacement": "Déplacement de points",
       "pointCluster": "Agrégation de points",
       "invertedPolygonRenderer": "Polygones inversés",

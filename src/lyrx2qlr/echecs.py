@@ -17,11 +17,10 @@ ILLISIBLE_LYRX = ("Fichier .lyrx illisible (abîmé ou incomplet) : l'enregistre
                   "(clic droit sur la couche, « Partager » > « Enregistrer en tant que fichier de couche »).")
 ILLISIBLE_QGIS = ("Fichier QGIS illisible (abîmé ou incomplet) : l'exporter de nouveau depuis QGIS (clic droit sur la "
                   "couche, « Exporter » > « Enregistrer comme fichier de définition de couche »).")
-SANS_COUCHE_LYRX = ("Aucune couche d'entités vectorielles dans ce .lyrx (raster, annotation ou autre) : rien n'est "
-                    "produit. Dans ArcGIS Pro, enregistrer en fichier de couche une couche d'entités (points, lignes "
-                    "ou surfaces).")
-SANS_COUCHE_QGIS = ("Aucune couche vectorielle dans ce fichier QGIS : rien n'est produit. Dans QGIS, exporter la "
-                    "définition d'une couche vectorielle (points, lignes ou surfaces).")
+SANS_COUCHE_LYRX = ("Aucune couche à convertir dans ce .lyrx (scène 3D, annotation ou autre) : rien n'est produit. Dans "
+                    "ArcGIS Pro, enregistrer en fichier de couche une couche d'entités, un raster ou un service WMS.")
+SANS_COUCHE_QGIS = ("Aucune couche à convertir dans ce fichier QGIS : rien n'est produit. Dans QGIS, exporter la définition "
+                    "d'une couche vectorielle, d'un raster ou d'un service WMS.")
 
 
 def avant_lecture(donnees: bytes, nom_fichier: str) -> Optional[str]:

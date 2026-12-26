@@ -13,7 +13,7 @@ CAS = [
     (b"  ", "a.qml", echecs.VIDE),
     (b'{"type": "CIMLayerDocu', "a.lyrx", echecs.ILLISIBLE_LYRX),
     (b"<qlr><maplayers>", "a.qlr", echecs.ILLISIBLE_QGIS),
-    (b'{"type": "CIMLayerDocument", "layerDefinitions": [{"type": "CIMRasterLayer", "name": "r"}]}', "a.lyrx",
+    (b'{"type": "CIMLayerDocument", "layerDefinitions": [{"type": "CIMSceneServiceLayer", "name": "r"}]}', "a.lyrx",
      echecs.SANS_COUCHE_LYRX),
     (b"<qlr><maplayers/></qlr>", "a.qlr", echecs.SANS_COUCHE_QGIS),
 ]

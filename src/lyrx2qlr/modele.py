@@ -75,8 +75,16 @@ class Classe:
 
 
 @dataclass
+class Chaleur:
+    """Carte de chaleur : rayon en points, champ de poids, rampe d'arrêts [[position, couleur], …] (rampes.py)."""
+    rayon: float = 10.0
+    champ: Optional[str] = None
+    rampe: list = field(default_factory=list)
+
+
+@dataclass
 class Rendu:
-    """Méthode de rendu : unique, categories ou classes."""
+    """Méthode de rendu : unique, categories, classes ou chaleur."""
     type: str
     champs: list[str] = field(default_factory=list)
     expression: Optional[str] = None
@@ -92,6 +100,7 @@ class Rendu:
     # (sens antihoraire, 0 à l'est). QGIS tourne toujours en sens horaire.
     rotation_expression: Optional[str] = None
     rotation_type: str = "geographique"
+    chaleur: Optional[Chaleur] = None
 
     def symboles(self) -> list["Symbole"]:
         """Les symboles du rendu (classes, puis « autres valeurs »), sans les absents."""
@@ -194,8 +203,60 @@ class Source:
 
 
 @dataclass
+class ClasseRaster:
+    """Une couleur : pour une valeur de pixel, ou jusqu'à une borne haute comprise (None : sans limite)."""
+    couleur: list[int]
+    etiquette: str = ""
+    valeur: Optional[float] = None
+
+
+@dataclass
+class RenduRaster:
+    """Couleurs d'une image : valeurs (une couleur par valeur), classes (paliers), etirement (une bande et une
+    rampe) ou rvb (trois bandes)."""
+    type: str
+    bandes: list[Optional[int]] = field(default_factory=lambda: [1])  # à partir de 1 ; None : bande éteinte
+    bande_alpha: Optional[int] = None
+    classes: list[ClasseRaster] = field(default_factory=list)
+    min: Optional[float] = None  # classes : début de la première
+    rampe: list = field(default_factory=list)
+    # Étirement : « aucun » (valeurs telles quelles), « fixe » (bornes [min, max] par bande) ou « vue » (bornes
+    # calculées à l'écran : « limites » dit comment, « parametres » les deux coupures en % ou le nombre d'écarts types).
+    etirement: str = "aucun"
+    bornes: list = field(default_factory=list)
+    limites: str = "minmax"
+    parametres: list[float] = field(default_factory=list)
+    gamma: float = 1.0
+    luminosite: int = 0
+    contraste: int = 0
+    reechantillonnage: str = "voisin"
+    sans_donnee: Optional[list[int]] = None  # couleur des pixels sans donnée ; None : transparents
+    transparent: Optional[list[float]] = None  # valeur (une par bande) rendue transparente
+
+
+@dataclass
+class Service:
+    """Service de cartes : wms, wmts ou tuiles (« {z} », « {x} », « {y} » dans l'adresse). Jamais d'identifiant."""
+    type: str
+    adresse: str = ""
+    couches: list[str] = field(default_factory=list)  # la première est dessinée au-dessus
+    styles: list[str] = field(default_factory=list)
+    format: str = "image/png"
+    matrice: Optional[str] = None  # WMTS : jeu de matrices de tuiles
+
+
+@dataclass
+class Groupe:
+    """Groupe de couches ; « rang » le distingue d'un autre groupe de même nom (groupes.numeroter)."""
+    nom: str
+    visible: bool = True
+    deplie: bool = True
+    rang: int = 0
+
+
+@dataclass
 class Couche:
-    """Une couche vectorielle et tout ce qui la rend lisible."""
+    """Une couche (vectorielle, raster ou service de cartes) et tout ce qui la rend lisible."""
     nom: str
     geometrie: str = "inconnu"  # point, ligne, surface, inconnu
     source: Source = field(default_factory=Source)
@@ -212,6 +273,10 @@ class Couche:
     rendu: Optional[Rendu] = None
     etiquettes_actives: bool = False
     etiquettes: list[ClasseEtiquette] = field(default_factory=list)
+    groupes: list[Groupe] = field(default_factory=list)  # du plus grand au plus petit
+    raster: Optional[RenduRaster] = None  # couche raster
+    service: Optional[Service] = None  # service de cartes
+    fusion: str = "Alpha"  # mode de fusion (raster et services), nom ArcGIS
 
     def echelle_de_reference(self) -> Optional[float]:
         """Échelle (dénominateur) au milieu de la plage de visibilité, ou None sans plage.

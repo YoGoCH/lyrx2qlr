@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import dessins, dynamiques, sources
+from . import chaleur, dessins, dynamiques, groupes, raster, services, sources
 from .catalogue import DOSSIER_MODELES, Catalogue
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole, rotation_vers_qgis
 from .proprietes import Convertisseur, ProprietesXml, ecrire_qgis, largeur_image
@@ -61,13 +61,24 @@ class EcrivainQlr:
         ET.SubElement(groupe, "customproperties")
         couches_xml = ET.SubElement(racine, "maplayers")
         noms_vus: dict[str, int] = {}
-        for couche in doc.couches:
+
+        def ouvrir(parent: ET.Element, g) -> ET.Element:
+            e = ET.SubElement(parent, "layer-tree-group", expanded="1" if g.deplie else "0", name=g.nom,
+                              checked="Qt::Checked" if g.visible else "Qt::Unchecked")
+            ET.SubElement(e, "customproperties")
+            return e
+
+        for couche, parent in groupes.parcourir(doc, groupe, ouvrir):
             n = noms_vus.get(couche.nom, 0)
             noms_vus[couche.nom] = n + 1
             ident = identifiant(couche.nom, str(n))
-            maplayer = self.ecrire_couche(couche, ident)
+            if couche.raster is not None or couche.service is not None:
+                module = raster if couche.raster is not None else services
+                maplayer = module.ecrire_qgis(self.conv, couche, ident, f"Couche « {couche.nom} »")
+            else:
+                maplayer = self.ecrire_couche(couche, ident)
             couches_xml.append(maplayer)
-            noeud = ET.SubElement(groupe, "layer-tree-layer", expanded="1", name=couche.nom, id=ident,
+            noeud = ET.SubElement(parent, "layer-tree-layer", expanded="1", name=couche.nom, id=ident,
                                   providerKey=maplayer.findtext("provider") or "ogr",
                                   source=maplayer.findtext("datasource") or "",
                                   checked="Qt::Checked" if couche.visible else "Qt::Unchecked")
@@ -132,6 +143,8 @@ class EcrivainQlr:
 
     # -- rendu ----------------------------------------------------------------
     def ecrire_rendu(self, rendu: Rendu, geometrie: str, ou: str) -> ET.Element:
+        if rendu.type == "chaleur":
+            return chaleur.ecrire_qgis(self.conv, rendu.chaleur)
         type_qgis = self.cat.rendu(rendu.type)["qgis"]
         r = ET.Element("renderer-v2", type=type_qgis, symbollevels="1" if rendu.niveaux else "0", forceraster="0",
                        enableorderby="0", referencescale="-1")
