@@ -34,6 +34,8 @@ class Dynamique:
     - transformation : None (l'expression donne directement la valeur) ou l'assistant de QGIS :
       {"sorte": "taille", "methode", "exposant", "val_min", "val_max", "min", "max", "nul"} (tailles en points)
       ou {"sorte": "rampe", "val_min", "val_max", "arrets": [[position, couleur], …], "discret", "nul"} ;
+      ou {"sorte": "couleur_arcgis"} / {"sorte": "couleur_qgis"} : l'expression donne une couleur en texte, comme
+      l'écrit ArcGIS (« #RRVVBB », « rgb(…) », « cmyk(…) ») ou QGIS (« R,V,B,A », « #RRVVBB ») ;
     - unite : sans transformation, unité QGIS de la longueur donnée par l'expression (« MM », « Point »…).
     """
     expression: str

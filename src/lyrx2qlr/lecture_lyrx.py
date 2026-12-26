@@ -5,7 +5,7 @@ import json
 import re
 from typing import Any, Optional
 
-from . import chemins, dynamiques, sources
+from . import chemins, dynamiques, sources, variables_lyrx
 from .catalogue import Catalogue
 from .marqueurs_lyrx import LecteurMarqueurs, ancre_en_decalage, sens_direct
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
@@ -46,6 +46,7 @@ class LecteurLyrx:
         self.conv = Convertisseur(catalogue, rapport)
         self._types_effets = self._effets_connus()
         self._niveaux: Optional[dict[str, int]] = None  # dessin par niveaux de la couche en cours
+        self._rotations: Optional[variables_lyrx.Rotations] = None  # rotations reliées, pendant la lecture d'un rendu
         self._remplacements: dict = {}  # « primitiveOverrides » du symbole en cours : (primitive, propriété) → objet
         self._marqueurs = LecteurMarqueurs(self)
 
@@ -103,17 +104,23 @@ class LecteurLyrx:
         for fd in table.get("fieldDescriptions") or []:
             if fd.get("alias") and fd.get("fieldName") and fd["alias"] != fd["fieldName"]:
                 couche.alias[fd["fieldName"]] = fd["alias"]
-        self._signaler(c, self.cat.rendus.get("signaler_lyrx", {}).get("couche", {}), ou)
+        a_signaler = dict(self.cat.rendus.get("signaler_lyrx", {}).get("couche", {}))
+        if c.get("displayFilters") and not c.get("enableDisplayFilters"):  # sans effet (vérifié par le dessin)
+            a_signaler.pop("displayFilters", None)
+            self.rapport.info(ou, "Filtres d'affichage coupés dans ArcGIS Pro : sans effet, non repris.")
+        self._signaler(c, a_signaler, ou)
         if c.get("renderer"):
             self._niveaux = self._niveaux_dessin(c.get("symbolLayerDrawing"))
+            self._rotations = rotations = variables_lyrx.Rotations(self)
             try:
                 couche.rendu = vide_en_aucun(self.lire_rendu(c["renderer"], ou + " > rendu"))
             finally:
-                niveaux, self._niveaux = self._niveaux, None
+                niveaux, self._niveaux, self._rotations = self._niveaux, None, None
             if couche.rendu is not None:
                 couche.rendu.niveaux = niveaux is not None and couche.rendu.type != "aucun"
                 regler_niveaux(couche.rendu)
             self._variables_visuelles(c["renderer"], couche.rendu, ou + " > rendu")
+            rotations.poser(couche.rendu, ou + " > rendu")
         else:
             self.rapport.perte(ou, "Pas de rendu (symbologie) dans la couche.")
         couche.geometrie = self._geometrie(couche, c)
@@ -127,6 +134,14 @@ class LecteurLyrx:
         cat = self.cat.rendus.get("variables_visuelles_lyrx", {})
         for v in r.get("visualVariables") or []:
             t = v.get("type")
+            if t == cat.get("taille") and rendu is not None and rendu.type != "aucun":
+                try:
+                    variables_lyrx.appliquer_taille(self, v, rendu, r, ou)
+                except (dynamiques.NonConvertible, TypeError, ValueError) as e:
+                    raison = str(e) if isinstance(e, dynamiques.NonConvertible) else "réglages illisibles"
+                    self.rapport.perte(ou, f"Variable visuelle « Taille selon un champ » non convertie ({raison}).",
+                                       "Voir docs/limites.md ; à ajouter dans une prochaine version.")
+                continue
             if t != cat.get("rotation"):
                 libelle = cat.get("non_converties", {}).get(t, t)
                 self.rapport.perte(ou, f"Variable visuelle « {libelle} » non convertie.",
@@ -197,6 +212,8 @@ class LecteurLyrx:
     def lire_rendu(self, r: dict, ou: str) -> Optional[Rendu]:
         t = r.get("type")
         pivot = self.cat.rendu_par("lyrx", t)
+        if t == "CIMProportionalRenderer" and self._proportionnel_simple(r, ou):  # la variable de taille donne tout (vérifié par le dessin)
+            r, pivot = {"symbol": r["minSymbol"], "label": r.get("heading")}, "unique"
         self._signaler(r, self.cat.rendus.get("signaler_lyrx", {}).get("rendu", {}), ou)
         if pivot is None:
             nom = self.cat.rendus["non_pris_en_charge"]["lyrx"].get(t, t)
@@ -259,6 +276,19 @@ class LecteurLyrx:
                 rendu.etiquette_defaut = (r.get("defaultLabel") or "") if rendu.symbole_defaut else ""
         return rendu
 
+    def _proportionnel_simple(self, r: dict, ou: str) -> bool:
+        """Symboles proportionnels dont la taille vient d'une seule variable visuelle, sans fond, exclusion ni unité de carte."""
+        variables = [v for v in r.get("visualVariables") or [] if v.get("type") == "CIMSizeVisualVariable"]
+        fond = r.get("backgroundSymbol")
+        if (len(variables) != 1 or not r.get("minSymbol") or r.get("unitSymbolization") or r.get("useExclusionSymbol")
+                or fond and not _sans_couche(fond)):
+            return False
+        try:
+            variables_lyrx.variable_de_taille(self, variables[0], ou)
+        except (dynamiques.NonConvertible, TypeError, ValueError):
+            return False
+        return True
+
     def _symboles_de_classe(self, classe: dict, ou: str) -> tuple[Optional[Symbole], list[Symbole]]:
         """Symbole d'une classe, et ses autres symboles à d'autres échelles (« alternateSymbols »)."""
         principal = self.lire_symbole(classe.get("symbol"), ou)
@@ -300,12 +330,18 @@ class LecteurLyrx:
         symbole = Symbole(genre=genre)
         for i, sl in enumerate(reversed(sym.get("symbolLayers") or [])):
             ou_c = f"{ou} > couche {i + 1}"
+            suivre = self._rotations is not None and genre == "point" and str(sl.get("type", "")).endswith("Marker")
+            angle: Optional[str] = None
+            if suivre:
+                sl, angle, fixe = self._rotations.prendre(sl, ou_c)
             if sl.get("type") == "CIMVectorMarker":  # peut donner plusieurs couches QGIS
-                symbole.couches += self._marqueurs.lire(sl, ou_c)
-                continue
-            cs = self.lire_couche_symbole(sl, ou_c)
-            if cs is not None:
-                symbole.couches.append(cs)
+                lues = self._marqueurs.lire(sl, ou_c)
+            else:
+                cs = self.lire_couche_symbole(sl, ou_c)
+                lues = [cs] if cs is not None else []
+            symbole.couches += lues
+            if suivre and lues:
+                self._rotations.relevees.append((angle, lues, fixe))
         if sym.get("haloSymbol") and sym.get("haloSize"):
             self.rapport.perte(ou, "Halo du symbole non converti.")
         for e in sym.get("effects") or []:
@@ -357,9 +393,12 @@ class LecteurLyrx:
         entree = self.cat.couche_pour_ecriture(pivot, "lyrx") or {}
         definitions = {p["nom"]: p for p in entree.get("proprietes", [])}
         for nom, c in dynamiques.correspondances(self.cat, pivot).items():
-            cible = chemins.lire(sl, c["lyrx_objet"]) if c.get("lyrx_objet") else sl
-            primitive = cible.get("primitiveName") if isinstance(cible, dict) else None
-            o = self._remplacements.pop((primitive, c["lyrx"]), None) if primitive else None
+            o = None
+            for porteur in [c] + c.get("lyrx_aussi", []):
+                cible = chemins.lire(sl, porteur["lyrx_objet"]) if porteur.get("lyrx_objet") else sl
+                primitive = cible.get("primitiveName") if isinstance(cible, dict) else None
+                trouve = self._remplacements.pop((primitive, porteur["lyrx"]), None) if primitive else None
+                o = o or trouve
             if o is None:
                 continue
             texte = (o.get("valueExpressionInfo") or {}).get("expression") or o.get("expression") or ""

@@ -545,6 +545,8 @@ class Arcade:
             return "Mid(" + ", ".join(reste) + ")"
         if nom == "concat":  # concat() de QGIS : séparateur vide explicite, pour le distinguer de « || » au retour
             return "Concatenate([" + ", ".join(self.ecrire(x) for x in args) + '], "")'
+        if nom == "if" and len(args) == 3:
+            return "IIf(" + ", ".join(self.ecrire(x) for x in args) + ")"
         if nom not in self.vers_arcade:
             raise ErreurSyntaxe(f"fonction QGIS « {nom} »")
         return f"{self.vers_arcade[nom]}({', '.join(self.ecrire(x) for x in args)})"
@@ -616,6 +618,8 @@ class Arcade:
             if args[1][0] == "champ":  # le jumeau écrit à côté de chaque nombre
                 valeurs = _sans_jumeaux(valeurs)
             return ("dans", self._qgis(args[1]), [self._qgis(x) for x in valeurs], False)
+        if nom == "IIf" and len(args) == 3:
+            return ("appel", "if", [self._qgis(x) for x in args])
         if nom == "IsEmpty" and len(args) == 1:
             return ("estnul", self._qgis(args[0]), False)
         if nom == "Concatenate" and len(args) == 1 and args[0][0] == "liste" and len(args[0][1]) >= 2:

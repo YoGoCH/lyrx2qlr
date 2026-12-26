@@ -48,6 +48,7 @@
   "variables_visuelles_lyrx": {
     "_doc": "Variables visuelles ArcGIS (renderer.visualVariables). La rotation selon un champ est convertie ; les autres sont annoncées dans le rapport avec ce libellé.",
     "rotation": "CIMRotationVisualVariable",
+    "taille": "CIMSizeVisualVariable",
     "types_rotation": {"Geographic": "geographique", "Arithmetic": "arithmetique"},
     "non_converties": {
       "CIMSizeVisualVariable": "Taille selon un champ",
