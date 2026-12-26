@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import dynamiques, sources, svg as dessin_svg, syntaxe, xml_sur
+from . import chaleur, dynamiques, groupes, raster, services, sources, svg as dessin_svg, syntaxe, xml_sur
 from .bibliotheque_svg import TAILLE_MAX, Resolveur, est_distant, est_reseau, nom_court
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
@@ -127,7 +127,10 @@ class LecteurQlr:
         if racine.tag == "qgis":  # fichier de style .qml
             doc.format_source = "qml"
             doc.version_source = racine.get("version", "")
-            couche = self.lire_couche(racine, visible=True)
+            if racine.find(".//rasterrenderer") is not None and racine.find("renderer-v2") is None:
+                couche = raster.lire_qgis(self.conv, racine, True, f"Couche « {racine.findtext('layername') or 'couche'} »")
+            else:
+                couche = self.lire_couche(racine, visible=True)
             couche.nom = couche.nom if couche.nom != "couche" else "style"
             doc.couches.append(couche)
             return doc
@@ -136,14 +139,24 @@ class LecteurQlr:
         elif racine.tag != "qlr":
             raise ValueError(f"Ce fichier n'est pas un fichier de couche QGIS (.qlr) : élément racine « {racine.tag} ».")
         visibles = {n.get("id"): n.get("checked", "Qt::Checked") != "Qt::Unchecked" for n in racine.iter("layer-tree-layer")}
-        for ml in racine.iter("maplayer"):
-            nom = ml.findtext("layername") or "?"
-            if ml.get("type") != "vector":
-                self.rapport.perte(f"Couche « {nom} »", f"Couche de type « {ml.get('type')} » non prise en charge (seules les couches vectorielles le sont).")
+        rangs = groupes.ordre_qgis(racine)
+        maplayers = sorted(racine.iter("maplayer"), key=lambda ml: rangs.get(ml.findtext("id"), (len(rangs), []))[0])
+        for ml in maplayers:
+            ou = f"Couche « {ml.findtext('layername') or '?'} »"
+            visible = visibles.get(ml.findtext("id"), True)
+            if ml.get("type") == "vector":
+                couche = self.lire_couche(ml, visible)
+            elif ml.get("type") == "raster":
+                module = services if ml.findtext("provider") == "wms" else raster
+                couche = module.lire_qgis(self.conv, ml, visible, ou)
+            else:
+                self.rapport.perte(ou, f"Couche de type « {ml.get('type')} » non prise en charge (couches vectorielles, rasters, WMS et tuiles le sont).")
                 continue
-            doc.couches.append(self.lire_couche(ml, visibles.get(ml.findtext("id"), True)))
+            couche.groupes = rangs.get(ml.findtext("id"), (0, []))[1]
+            doc.couches.append(couche)
+        groupes.numeroter(doc)
         if not doc.couches:
-            self.rapport.perte("fichier", "Aucune couche vectorielle trouvée dans le fichier.")
+            self.rapport.perte("fichier", "Aucune couche convertible trouvée dans le fichier.")
         return doc
 
     # -- couche ---------------------------------------------------------------
@@ -185,6 +198,8 @@ class LecteurQlr:
         else:
             self.rapport.perte(ou, "Pas de rendu (symbologie) dans la couche.")
         genres = [s.genre for s in ([couche.rendu.symbole_defaut] + [k.symbole for k in couche.rendu.classes]) if s is not None] if couche.rendu else []
+        if couche.geometrie == "inconnu" and couche.rendu is not None and couche.rendu.type == "chaleur":
+            couche.geometrie = "point"
         if couche.geometrie == "inconnu" and genres:
             couche.geometrie = genres[0]
         elif genres and couche.geometrie not in genres:
@@ -253,6 +268,8 @@ class LecteurQlr:
             return None
         if pivot == "aucun":
             return Rendu(type="aucun")
+        if pivot == "chaleur":
+            return Rendu(type=pivot, chaleur=chaleur.lire_qgis(self.conv, r, ou))
         rendu = Rendu(type=pivot)
         if pivot == "unique":
             s = symboles.get("0")

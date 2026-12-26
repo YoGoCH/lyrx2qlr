@@ -16,7 +16,7 @@ from typing import Any, Iterable, Optional
 DOSSIER_CATALOGUES = Path(__file__).parent / "catalogues"
 DOSSIER_MODELES = Path(__file__).parent / "modeles"
 
-FICHIERS = ("symboles", "placements", "listes", "etiquettes", "formes", "polices", "unites",
+FICHIERS = ("symboles", "raster", "placements", "listes", "etiquettes", "formes", "polices", "unites",
             "couleurs", "sources", "expressions", "formats", "rendus", "ignorer")
 
 TYPES_PROPRIETES = {"couleur", "longueur", "longueurs", "angle", "nombre", "entier", "texte", "booleen",
@@ -113,6 +113,7 @@ class Catalogue:
         self.expressions = self.d["expressions"]
         self.formats = self.d["formats"]
         self.rendus = self.d["rendus"]
+        self.raster = self.d["raster"]
         self._ignorer = {k: v for k, v in self.d["ignorer"].items() if not k.startswith("_")}
 
     # -- vérification ------------------------------------------------------

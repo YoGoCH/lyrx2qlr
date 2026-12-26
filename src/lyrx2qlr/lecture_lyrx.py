@@ -5,7 +5,7 @@ import json
 import re
 from typing import Any, Optional
 
-from . import chemins, dynamiques, sources
+from . import chaleur, chemins, dynamiques, groupes, raster, services, sources
 from .catalogue import Catalogue
 from .marqueurs_lyrx import LecteurMarqueurs, ancre_en_decalage, sens_direct
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
@@ -74,17 +74,30 @@ class LecteurLyrx:
             definitions = [d]
         else:
             raise ValueError("Ce fichier n'est pas un fichier de couche ArcGIS Pro (.lyrx) : type « %s »." % d.get("type"))
-        for definition in definitions:
+        for definition, chemin, parents in groupes.ordre_lyrx(d, definitions, self.rapport):
             t = definition.get("type")
-            nom = definition.get("name", "?")
+            ou = f"Couche « {definition.get('name', '?')} »"
+            try:  # un raster ou un service mal formé ne doit pas faire perdre les autres couches
+                if t == "CIMFeatureLayer":
+                    couche = None
+                elif t == "CIMRasterLayer":
+                    couche = raster.lire_lyrx(self.conv, definition, ou)
+                else:
+                    couche = services.lire_lyrx(self.conv, definition, ou)
+            except (ArithmeticError, AttributeError, KeyError, IndexError, TypeError, ValueError) as e:
+                self.rapport.perte(ou, f"Couche illisible ({type(e).__name__}) : non convertie.")
+                continue
             if t == "CIMFeatureLayer":
-                doc.couches.append(self.lire_couche(definition))
-            elif t == "CIMGroupLayer":
-                self.rapport.info(f"Groupe « {nom} »", "Couche de groupe : ses couches sont converties une à une, sans le groupe.")
-            else:
-                self.rapport.perte(f"Couche « {nom} »", f"Type de couche « {t} » non pris en charge (seules les couches d'entités vectorielles le sont).")
+                couche = self.lire_couche(definition)
+            if couche is None:
+                self.rapport.perte(ou, f"Type de couche « {t} » non pris en charge (couches vectorielles, rasters, WMS et tuiles le sont).")
+                continue
+            couche.groupes = chemin
+            groupes.heriter(couche, parents, self.rapport, ou)
+            doc.couches.append(couche)
+        groupes.numeroter(doc)
         if not doc.couches:
-            self.rapport.perte("fichier", "Aucune couche d'entités vectorielles trouvée dans le fichier.")
+            self.rapport.perte("fichier", "Aucune couche convertible trouvée dans le fichier.")
         return doc
 
     # -- couche ---------------------------------------------------------------
@@ -180,6 +193,8 @@ class LecteurLyrx:
             genre = self.cat.genre_par_lyrx(sym.get("type"))
             if genre:
                 return genre
+        if r and r.type == "chaleur":
+            return "point"
         if r:
             for s in [r.symbole_defaut] + [k.symbole for k in r.classes]:
                 if s is not None:
@@ -207,6 +222,8 @@ class LecteurLyrx:
             return None
         if pivot == "unique" and _sans_couche(r.get("symbol")):
             return Rendu(type="aucun")  # symbole vide : rien n'est dessiné (« Aucun symbole » de QGIS)
+        if pivot == "chaleur":
+            return Rendu(type=pivot, chaleur=chaleur.lire_lyrx(self.conv, r, ou))
         rendu = Rendu(type=pivot)
         if pivot == "unique":
             rendu.classes.append(Classe(self.lire_symbole(r.get("symbol"), ou + " > symbole"), r.get("label") or ""))

@@ -1,0 +1,45 @@
+{
+  "_doc": [
+    "Couches raster et services de cartes : correspondances entre ArcGIS Pro (CIM) et QGIS.",
+    "« rendus » : colorizer ArcGIS → sorte neutre. « Classes » : bornes hautes ; « valeurs » : une couleur par valeur de pixel ; « etirement » : une bande et une rampe ; « rvb » : trois bandes.",
+    "« reechantillonnage » : la première ligne qui convient sert à l'écriture. « etirements » : façon de calculer les bornes (type CIM, « limits » de QGIS).",
+    "« fusion » : mode de fusion de la couche (numéro QGIS). « sources » : {dossier} et {jeu} comme dans sources.json.",
+    "« parametres_secrets » : paramètres d'adresse jamais recopiés (clés, jetons, mots de passe), comparés sans les majuscules."
+  ],
+  "rendus": {
+    "CIMRasterUniqueValueColorizer": "valeurs",
+    "CIMRasterColorMapColorizer": "valeurs",
+    "CIMRasterClassifyColorizer": "classes",
+    "CIMRasterStretchColorizer": "etirement",
+    "CIMRasterRGBColorizer": "rvb"
+  },
+  "reechantillonnage": [
+    {"pivot": "voisin", "lyrx": "NearestNeighbor", "qgis": null},
+    {"pivot": "voisin", "lyrx": "Majority", "qgis": null, "approche": true},
+    {"pivot": "bilineaire", "lyrx": "BilinearInterpolation", "qgis": "bilinear"},
+    {"pivot": "bilineaire", "lyrx": "BilinearInterpolationPlus", "qgis": "bilinear", "approche": true},
+    {"pivot": "cubique", "lyrx": "CubicConvolution", "qgis": "cubic"}
+  ],
+  "etirements": [
+    {"pivot": "minmax", "lyrx": "MinimumMaximum", "qgis": "MinMax"},
+    {"pivot": "coupure", "lyrx": "PercentMinimumMaximum", "qgis": "CumulativeCut"},
+    {"pivot": "ecart_type", "lyrx": "StandardDeviations", "qgis": "StdDev"}
+  ],
+  "etirements_non_lineaires": {
+    "Count": "nombre", "DefaultFromSource": "défaut de la source", "Custom": "personnalisé", "HistogramEqualize": "égalisation d'histogramme",
+    "HistogramSpecification": "spécification d'histogramme", "ESRI": "Esri", "SquareRoot": "racine carrée"
+  },
+  "fusion": [
+    {"lyrx": "Alpha", "qgis": 0}, {"lyrx": "Lighten", "qgis": 1}, {"lyrx": "Screen", "qgis": 2}, {"lyrx": "ColorDodge", "qgis": 3},
+    {"lyrx": "Plus", "qgis": 4}, {"lyrx": "Darken", "qgis": 5}, {"lyrx": "Multiply", "qgis": 6}, {"lyrx": "ColorBurn", "qgis": 7},
+    {"lyrx": "Overlay", "qgis": 8}, {"lyrx": "SoftLight", "qgis": 9}, {"lyrx": "HardLight", "qgis": 10}, {"lyrx": "Difference", "qgis": 11}
+  ],
+  "sources": [
+    {"pivot": "raster_fichier", "lyrx": "Raster", "qgis": "{dossier}/{jeu}"},
+    {"pivot": "raster_filegdb", "lyrx": "FileGDB", "qgis": "OpenFileGDB:\"{dossier}\":{jeu}"}
+  ],
+  "projection_service": "EPSG:3857",
+  "projection_service_proj4": "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs",
+  "tuiles": {"{z}": "{level}", "{x}": "{col}", "{y}": "{row}"},
+  "parametres_secrets": ["token", "access_token", "accesstoken", "apikey", "api_key", "api-key", "key", "password", "passwd", "pwd", "pass", "user", "username", "login", "secret", "signature", "sig", "auth", "authkey", "subscription-key"]
+}

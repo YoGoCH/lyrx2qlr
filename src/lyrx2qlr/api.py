@@ -79,7 +79,7 @@ def convertir(donnees: bytes, nom_fichier: str, catalogue: Optional[Catalogue] =
         doc = lire(donnees, nom_fichier, catalogue, rapport, svg)
         if not doc.couches:
             # Un fichier sans couche ne s'ouvre pas dans ArcGIS (relecture du lot 2) : on n'en produit pas.
-            erreur = "aucune couche d'entités vectorielles à convertir (couches raster ou autres non prises en charge)"
+            erreur = "aucune couche à convertir (couches vectorielles, rasters, WMS et tuiles sont pris en charge)"
             return Resultat(nom_fichier, None, None, rapport, erreur=erreur)
         if not garder_source:
             for couche in doc.couches:
