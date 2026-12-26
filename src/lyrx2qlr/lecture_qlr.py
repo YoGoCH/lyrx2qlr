@@ -587,11 +587,13 @@ class LecteurQlr:
         except _SvgAbsent as e:
             self.rapport.perte(ou, f"Symbole SVG « {self._nom_svg(props.get('name', ''))} » {e} : "
                                    "remplacé par un cercle de même taille et de même couleur.", e.conseil)
-            temoin = {"forme": "circle", "taille": taille, "couleur": fond, "extremite": "rond", "jointure": "rond"}
+            temoin = {"forme": "circle", "taille": taille, "couleur": fond}
             if largeur > 0:
                 temoin.update(couleur_contour=trait, largeur_contour=largeur)
             if not _visible(fond) and not (largeur > 0 and _visible(trait)):  # un témoin doit se voir
                 temoin.update(couleur_contour=[80, 80, 80, 255], largeur_contour=0.5)
+            if "largeur_contour" in temoin:
+                temoin.update(extremite="rond", jointure="rond")
             temoin.update({k: v for k, v in valeurs.items() if k != "taille"})
             return CoucheSymbole(type="marqueur_simple", props=temoin), 1
         valeurs.update(dessin=dessin, taille=round(taille * facteur, 6))
@@ -632,7 +634,6 @@ class LecteurQlr:
                 pas_x = pas_y = min(pas_x, _PAS_TEMOIN)  # au pas du motif, un grand carreau ne laisserait rien voir
                 cs = CoucheSymbole(type="marqueur_simple", props={
                     "forme": "circle", "taille": diametre, "angle": 0,
-                    "extremite": "rond", "jointure": "rond",
                     "couleur": fond if _visible(fond) else [80, 80, 80, 255]})
             cs.placement = Placement(type="grille_surface", props={
                 "pas_x": pas_x, "pas_y": pas_y, "angle": angle, "decoupage": "decouper"})
@@ -775,6 +776,9 @@ class LecteurQlr:
                 self.rapport.perte(ou, f"Propriété « {c['qgis']} » définie par les données dans QGIS ({brut['expression']}) : "
                                        f"non convertie ({e}), la valeur fixe est gardée.",
                                    "À refaire dans ArcGIS Pro par une expression Arcade sur la propriété du symbole.")
+        if cs.type == "marqueur_simple" and "largeur_contour" in cs.dynamiques:  # cercle témoin d'un SVG absent
+            cs.props.setdefault("extremite", "rond")
+            cs.props.setdefault("jointure", "rond")
 
     def _dynamiques_restantes(self, bruts: dict, consommees: set, ou: str) -> None:
         for nom, brut in bruts.items():
