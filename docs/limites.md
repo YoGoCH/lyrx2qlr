@@ -72,7 +72,10 @@ entités fusionnées.
   en grille pour un remplissage). Le fichier .svg doit être intégré, à côté du fichier converti, dans un
   dossier donné (`--svg`) ou déposé dans la page ; sinon un témoin le remplace et la perte est annoncée.
   Perdus : texte, image, motif, découpe, masque et filtre d'un SVG ; un dégradé devient sa couleur moyenne ;
-  les tirets d'un trait deviennent un trait continu. Jamais ouverts : adresses web et chemins réseau.
+  les tirets d'un trait deviennent un trait continu. Jamais ouverts : adresses web et chemins réseau ;
+  pour un chemin réseau ou absolu, seul le nom du fichier est cherché dans les dossiers et fichiers donnés.
+- Effets de dessin de QGIS (ombre, halo, flou, retouche des couleurs, transformation) : non convertis,
+  annoncés en perte.
 - Couches de symbole QGIS sans équivalent : dégradés, flèches, marqueurs aléatoires, remplissage par forme, interpolation… La liste complète est dans
   [couverture_qgis.md](couverture_qgis.md).
 - Un trait déplacé par l'effet « Déplacer » d'ArcGIS : QGIS ne sait pas déplacer un trait seul,

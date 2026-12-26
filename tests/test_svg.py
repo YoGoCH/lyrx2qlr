@@ -3,15 +3,19 @@ résolveurs de fichiers, ligne de commande et page web. Tous les cas sont invent
 from __future__ import annotations
 
 import base64
+import io
 import json
 import sys
 import time
+import zipfile
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 import pytest
 
 from lyrx2qlr import api, bibliotheque_svg
+from lyrx2qlr.bibliotheque_svg import dans_les_dossiers, en_memoire, noms_manquants
+from lyrx2qlr.contribution import preparer
 from lyrx2qlr.__main__ import principal
 from lyrx2qlr.rapport import Rapport
 
@@ -99,7 +103,7 @@ def test_marqueur_nomme_trouve_par_le_resolveur_une_seule_fois():
     (r"C:\Users\personne\secret\absent.svg", "introuvable"),
     ("dossier/absent.svg", "introuvable"),
     ("http://exemple.test/dossier/absent.svg?jeton=abc", "adresse web"),
-    (r"\\serveur\partage\absent.svg", "chemin réseau"),
+    (r"\\serveur\partage\absent.svg", "introuvable"),
 ])
 def test_svg_absent_temoin_et_perte_sans_le_chemin(nom, mot):
     def resolveur(n):
@@ -283,3 +287,90 @@ def test_couches_svg_ecrites_par_qgis(qgis_app, tmp_path):
         assert r.reussi and b"CIMVectorMarker" in r.donnees, r.rapport.en_texte()
         assert not _messages(r.rapport, "perte"), r.rapport.en_texte()
         assert all("source" in m.lower() for m in _messages(r.rapport, "avertissement")), r.rapport.en_texte()
+
+
+# -- chemins réseau et absolus : seul le nom du fichier est cherché --------------------------------------
+@pytest.mark.parametrize("chemin", [r"\\serveur\partage\formes\carre.svg", "//serveur/partage/carre.svg",
+                                    r"C:\Users\quelquun\formes\carre.svg", "/home/quelquun/carre.svg"])
+def test_chemin_reseau_ou_absolu_retrouve_par_le_nom_depose(chemin):
+    couches, rapport = _convertir(_marqueur(chemin), svg=en_memoire({"carre.svg": CARRE}))
+    assert couches[0]["type"] == "CIMVectorMarker"
+    assert not _messages(rapport, "perte")
+
+
+def test_chemin_reseau_jamais_transmis_au_resolveur_et_redemande():
+    demandes = []
+
+    def resolveur(nom):
+        demandes.append(nom)
+
+    _, rapport = _convertir(_marqueur(r"\\serveur\partage\carre.svg"), svg=resolveur)
+    assert demandes == ["carre.svg"]
+    assert noms_manquants(rapport) == ["carre.svg"]
+    assert "serveur" not in rapport.en_texte()
+
+
+def test_dossier_autorise_sert_le_fichier_d_un_chemin_reseau(tmp_path):
+    (tmp_path / "carre.svg").write_bytes(CARRE)
+    couches, _ = _convertir(_marqueur(r"\\serveur\partage\carre.svg"), svg=dans_les_dossiers([tmp_path]))
+    assert couches[0]["type"] == "CIMVectorMarker"
+
+
+def test_adresse_web_jamais_cherchee_et_conseil_adapte():
+    _, rapport = _convertir(_marqueur("https://exemple.invalid/carre.svg"), svg=en_memoire({"carre.svg": CARRE}))
+    (perte,) = [e for e in rapport.entrees if e.niveau == "perte"]
+    assert "adresse web" in perte.message and "déposer" not in perte.conseil
+
+
+def test_resolveur_en_panne_n_arrete_pas_la_conversion():
+    def resolveur(nom):
+        raise KeyError(nom)
+
+    couches, rapport = _convertir(_marqueur("carre.svg"), svg=resolveur)
+    assert couches  # le témoin est là
+    assert noms_manquants(rapport) == ["carre.svg"]
+
+
+def test_marqueur_de_taille_nulle_ni_dessine_ni_grossi():
+    couches, rapport = _convertir(_marqueur(_b64(CARRE), size="0"))
+    assert not [c for c in couches if c.get("enable", True) and c["type"] == "CIMVectorMarker"]
+    assert any("taille nulle" in m for m in _messages(rapport, "info"))
+
+
+# -- effets de dessin de QGIS ------------------------------------------------------------------------------
+def _effet(xml_couche, *sous, actif="1"):
+    contenu = "".join(
+        f'<effect type="{t}"><Option type="Map">' + "".join(
+            f'<Option type="QString" name="{k}" value="{v}"/>' for k, v in p.items()) + "</Option></effect>"
+        for t, p in sous)
+    return xml_couche.replace("</layer>", f'<effect type="effectStack" enabled="{actif}">{contenu}</effect></layer>', 1)
+
+
+_SOURCE = ("drawSource", {"enabled": "1", "opacity": "1", "blend_mode": "0"})
+_OMBRE = ("dropShadow", {"enabled": "1", "opacity": "1"})
+
+
+@pytest.mark.parametrize("classe, props", [("SimpleMarker", {"name": "circle", "size": "3"}),
+                                           ("SvgMarker", {"name": "carre.svg", "size": "3"})])
+def test_effet_actif_annonce_en_perte(classe, props):
+    xml = _qml("point", _effet(_couche(classe, props), _OMBRE, _SOURCE))
+    _, rapport = _convertir(xml, svg=en_memoire({"carre.svg": CARRE}))
+    assert [m for m in _messages(rapport, "perte") if "ombre portée" in m]
+    en = [e["message"] for e in rapport.entrees_en("en")]
+    assert "QGIS effect not converted on this symbol layer: drop shadow." in en
+
+
+@pytest.mark.parametrize("sous, actif", [((_OMBRE, _SOURCE), "0"), ((_SOURCE,), "1"),
+                                         ((("dropShadow", {"enabled": "0"}), _SOURCE), "1"),
+                                         ((("outerGlow", {"enabled": "1", "opacity": "0"}), _SOURCE), "1")])
+def test_effet_inactif_ou_invisible_sans_message(sous, actif):
+    xml = _qml("point", _effet(_couche("SimpleMarker", {"name": "circle", "size": "3"}), *sous, actif=actif))
+    _, rapport = _convertir(xml)
+    assert not [m for m in _messages(rapport, "perte") if "Effet" in m]
+
+
+def test_colis_de_contribution_nomme_les_svg_absents():
+    xml = _marqueur("formes/carre.svg")
+    colis, apercu = preparer({"type": "a_corriger", "commentaire": "symbole"}, [("style.qml", xml)])
+    assert apercu["conversion"]["svg_manquants"] == ["carre.svg"]
+    assert not [n for n in zipfile.ZipFile(io.BytesIO(colis)).namelist() if n.endswith(".svg")]
