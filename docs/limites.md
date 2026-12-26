@@ -168,9 +168,13 @@ requêtes de page, couches raster, couches de groupe avec effets.
   Elles sont converties en points à l'**échelle de référence** de la couche, tirée de sa plage
   de visibilité (ou gardées telles quelles s'il n'y en a pas), avec un avertissement : le
   symbole ne grandira plus en zoomant.
-- **Formes de marqueur ArcGIS libres** (flèches, pictogrammes, formes en courbes de Bézier) :
-  QGIS ne connaît que ses formes simples ; elles deviennent un carré ou un cercle, avec un
-  avertissement.
+- **Formes de marqueur ArcGIS libres** (flèches, pictogrammes, plusieurs graphiques) : une forme que
+  QGIS connaît exactement devient un marqueur simple ; toute autre devient un marqueur SVG intégré au
+  fichier, avec toutes ses couleurs et son point d'ancrage. Les caractères placés dans un marqueur
+  deviennent des marqueurs de police. Restent en perte annoncée : effets géométriques, halo, textes de
+  plusieurs caractères, découpe du contenu, couleur calculée d'un dessin. Un marqueur illisible, ou
+  au-delà de 200 000 points par fichier, est remplacé par un cercle de même taille.
+- **Caractères de police** : QGIS les centre un peu autrement qu'ArcGIS (quelques points d'écart).
 - **Substitutions de couleurs d'une image ArcGIS** (motifs BMP repeints) : l'image est repeinte
   et écrite en PNG pour QGIS. Pour une image d'un autre format, les substitutions sont
   perdues (avertissement).
