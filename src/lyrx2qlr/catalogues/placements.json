@@ -60,7 +60,7 @@
         {"nom": "intervalle", "type": "longueur", "lyrx": "placementTemplate[0]", "qgis": "interval", "qgis_unite": "interval_unit", "defaut": 10},
         {"nom": "decalage_le_long", "type": "longueur", "lyrx": "offsetAlongLine", "lyrx_si": {"endings": ["NoConstraint", "Custom", null]}, "qgis": "offset_along_line", "qgis_unite": "offset_along_line_unit"},
         {"nom": "orienter", "type": "booleen", "lyrx": "angleToLine", "qgis": "rotate", "defaut": true},
-        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"}
+        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit", "qgis_facteur": -1}
       ]
     },
     {
@@ -70,7 +70,7 @@
       "qgis": {"classe": "MarkerLine", "si_ou": [{"placements": "Vertex"}, {"placements": null, "placement": "vertex"}], "fixe": {"placement": "vertex", "placements": "Vertex"}},
       "proprietes": [
         {"nom": "orienter", "type": "booleen", "lyrx": "angleToLine", "qgis": "rotate", "defaut": true},
-        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"}
+        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit", "qgis_facteur": -1}
       ]
     },
     {
@@ -81,7 +81,7 @@
       "proprietes": [
         {"nom": "quelles_extremites", "type": "liste", "liste": "extremites_marqueurs", "lyrx": "extremityPlacement", "qgis": "placements", "defaut": "les_deux"},
         {"nom": "orienter", "type": "booleen", "lyrx": "angleToLine", "qgis": "rotate", "defaut": true},
-        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"},
+        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit", "qgis_facteur": -1},
         {"nom": "retrait", "type": "longueur", "lyrx": "offsetAlongLine", "qgis": "offset_along_line", "qgis_unite": "offset_along_line_unit", "zero_est_absent": true}
       ]
     },
@@ -92,7 +92,7 @@
       "qgis": {"classe": "MarkerLine", "si_ou": [{"placements": "CentralPoint"}, {"placements": null, "placement": "centralpoint"}], "fixe": {"placement": "centralpoint", "placements": "CentralPoint"}},
       "proprietes": [
         {"nom": "orienter", "type": "booleen", "lyrx": "angleToLine", "qgis": "rotate", "defaut": true},
-        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"}
+        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit", "qgis_facteur": -1}
       ]
     },
     {
@@ -104,7 +104,7 @@
       "proprietes": [
         {"nom": "quelles_extremites", "type": "liste", "liste": "positions_relatives", "lyrx": "positionArray", "qgis": "placements", "defaut": "les_deux"},
         {"nom": "orienter", "type": "booleen", "lyrx": "angleToLine", "qgis": "rotate", "defaut": true},
-        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit"},
+        {"nom": "decalage", "type": "longueur", "lyrx": "offset", "qgis": "offset", "qgis_unite": "offset_unit", "qgis_facteur": -1},
         {"nom": "retrait", "type": "longueur", "lyrx": "beginPosition", "lyrx_meme_que": "endPosition", "qgis": "offset_along_line", "qgis_unite": "offset_along_line_unit", "zero_est_absent": true}
       ]
     }
