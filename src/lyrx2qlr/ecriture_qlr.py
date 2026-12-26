@@ -239,7 +239,7 @@ class EcrivainQlr:
         s = ET.Element("symbol", type=genre, name=nom, alpha=_nombre(symbole.opacite), clip_to_extent="1",
                        # Contour d'une surface parcouru en sens horaire, comme ArcGIS, quel que soit celui des données :
                        # sinon les marqueurs posés le long du contour passent de l'autre côté.
-                       force_rhr="0")  # PROVISOIRE
+                       force_rhr="1" if symbole.genre == "surface" else "0")
         couches = [self._substituer_police(c, ou) for c in symbole.couches]
         if any(c.placement and (self.cat.placement(c.placement.type) or {}).get("qgis_symbole_entier") for c in couches):
             s.set("clip_to_extent", "0")  # comme ArcGIS : position sur la géométrie entière (voir placements.json)
@@ -341,7 +341,7 @@ class EcrivainQlr:
             props_placement = placement.props
         props = dict(entree["qgis"].get("fixe", {}))
         ecrire_qgis(self.conv, entree.get("proprietes", []), props_placement, props, ou)
-        couche = _couche_symbole(entree["qgis"]["classe"], marqueurs[0].actif, marqueurs[0].niveau)
+        couche = _couche_symbole(entree["qgis"]["classe"], any(m.actif for m in marqueurs), marqueurs[0].niveau)
         _option_map(couche, props)
         sous = Symbole(genre="point", couches=[
             CoucheSymbole(type=m.type, props=m.props, actif=m.actif, dynamiques=m.dynamiques) for m in marqueurs])

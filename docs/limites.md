@@ -188,6 +188,9 @@ requêtes de page, couches raster, couches de groupe avec effets.
   écrite compare donc au nombre et au texte : `($feature.code == "7" || $feature.code == 7)`. Restent
   différents : un champ texte « 007 » comparé au nombre 7 (vrai dans QGIS seulement), et une valeur
   vide avec `<>` ou `NOT IN` (exclue par QGIS, gardée par Arcade).
+- **Marqueurs le long du contour d'une surface** : ArcGIS parcourt le contour en sens horaire. L'option
+  « Forcer la règle de la main droite » est donc écrite dans les symboles de surface pour QGIS, sinon les
+  marqueurs décalés ou orientés passeraient de l'autre côté du contour selon le sens des données.
 - **Substitutions de couleurs d'une image ArcGIS** (motifs BMP repeints) : l'image est repeinte
   et écrite en PNG pour QGIS. Pour une image d'un autre format, les substitutions sont
   perdues (avertissement).

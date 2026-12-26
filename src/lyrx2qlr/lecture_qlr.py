@@ -175,7 +175,7 @@ class LecteurQlr:
             trouves = angles = [ancienne.get("field").strip()]  # QGIS 2 : rotation posée sur le rendu
         if not trouves:
             return
-        retenue = max(set(trouves), key=trouves.count)
+        retenue = max(trouves, key=trouves.count)  # à égalité, la première
         if any(a != retenue for a in angles):
             self.rapport.perte(ou, f"Rotation selon un champ différente selon les marqueurs : ArcGIS n'en applique qu'une "
                                    f"à toute la couche, « {retenue} » est reprise pour tous.")

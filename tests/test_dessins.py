@@ -2,13 +2,16 @@
 angles et décalages. Tous les cas sont inventés."""
 from __future__ import annotations
 
+import base64
 import json
 import math
+import struct
 import xml.etree.ElementTree as ET
+import zlib
 
 import pytest
 
-from lyrx2qlr import api, dessins, marqueurs_lyrx
+from lyrx2qlr import api, dessins, images, marqueurs_lyrx
 from lyrx2qlr.rapport import Rapport
 
 ROUGE, BLEU = [200, 30, 30], [20, 60, 220]
@@ -324,3 +327,93 @@ def test_dessin_de_police_verifie(catalogue):
     casse = {**catalogue.d, "polices": {**catalogue.d["polices"], "substitutions": [
         {"police": "P", "caractere": 1, "facteur_taille": 1, "dessin": [[[0, 0], ["a", 1]]]}]}}
     assert any("« dessin » illisible" in e for e in type(catalogue)(casse).verifier())
+
+
+# --- images : hauteur dans ArcGIS, largeur dans QGIS ------------------------------------------------------------
+def _png(largeur, hauteur):
+    def morceau(nom, d):
+        return struct.pack(">I", len(d)) + nom + d + struct.pack(">I", zlib.crc32(nom + d))
+    d = (b"\x89PNG\r\n\x1a\n" + morceau(b"IHDR", struct.pack(">IIBBBBB", largeur, hauteur, 8, 2, 0, 0, 0))
+         + morceau(b"IDAT", zlib.compress((b"\0" + b"\xc8\x1e\x1e" * largeur) * hauteur)) + morceau(b"IEND", b""))
+    return "data:image/png;base64," + base64.b64encode(d).decode()
+
+
+@pytest.mark.parametrize("genre, couche, classe, cle_taille", [
+    ("CIMPolygonSymbol", {"type": "CIMPictureFill", "height": 18}, "RasterFill", "width"),
+    ("CIMPointSymbol", {"type": "CIMPictureMarker", "size": 18}, "RasterMarker", "size")])
+@pytest.mark.parametrize("etirement", [1, 0.625])
+def test_image_non_carree(catalogue, genre, couche, classe, cle_taille, etirement):
+    couche = {**couche, "enable": True, "url": _png(48, 24), "scaleX": etirement}
+    resultat = api.convertir(_fichier(couche, genre=genre), "p.lyrx", catalogue)
+    o = _options(resultat.donnees, classe)
+    points = {"MM": 25.4 / 72, "Point": 1}[o[cle_taille + "_unit"]]
+    assert float(o[cle_taille]) / points == pytest.approx(36 * etirement, abs=0.01)
+    if etirement != 1:
+        if classe == "RasterFill":
+            assert float(o["height"]) / points == pytest.approx(18, abs=0.01)
+        else:
+            assert float(o["fixedAspectRatio"]) == pytest.approx(0.8)
+    relu = _retour(resultat.donnees, catalogue)
+    assert relu["height" if classe == "RasterFill" else "size"] == pytest.approx(18, abs=0.01)
+    assert relu.get("scaleX", 1) == pytest.approx(etirement)
+
+
+def test_image_de_proportions_inconnues_annoncee(catalogue):
+    couche = {"type": "CIMPictureFill", "enable": True, "url": "data:image/png;base64,iVBORw0KGgo=", "height": 20}
+    _, rapport = _lire(couche, catalogue=catalogue, genre="CIMPolygonSymbol")
+    resultat = api.convertir(_fichier(couche, genre="CIMPolygonSymbol"), "p.lyrx", catalogue)
+    assert any("Proportions de l'image inconnues" in e.message for e in resultat.rapport.entrees)
+
+
+def test_dimensions_d_une_image():
+    def url(d):
+        return "data:image/x;base64," + base64.b64encode(d).decode()
+    jpeg = b"\xff\xd8\xff\xe0\x00\x04ab\xff\xc0\x00\x11\x08" + struct.pack(">HH", 30, 40) + b"\0" * 12
+    assert images.dimensions(_png(48, 24)) == (48, 24)
+    assert images.dimensions(url(jpeg)) == (40, 30)
+    assert images.dimensions(url(b"GIF89a" + struct.pack("<HH", 7, 5))) == (7, 5)
+    assert images.dimensions(url(b"BM" + b"\0" * 16 + struct.pack("<ii", 32, -16))) == (32, 16)
+    for mauvais in (None, "", "image.png", url(b""), url(b"\xff\xd8\xff\xe0\xff"), url(b"\xff\xd8\xff\xe0\x00\x00"), url(b"\x89PNG\r\n\x1a\n")):
+        assert images.dimensions(mauvais) is None
+
+
+# --- ancrage d'un caractère ou d'une image, enveloppe, halo ------------------------------------------------------
+@pytest.mark.parametrize("couche, attendu", [
+    (_caractere(anchorPoint={"x": 4, "y": 0}, anchorPointUnits="Absolute"), (-4, 0)),
+    (_caractere(anchorPoint={"x": 4, "y": 0}, anchorPointUnits="Absolute", rotation=90, offsetX=1), (1, -4)),
+    ({"type": "CIMPictureMarker", "url": _png(48, 24), "size": 10, "anchorPoint": {"x": 0.5, "y": -0.5}, "anchorPointUnits": "Relative"}, (-10, 5))])
+def test_ancrage_d_un_caractere_ou_d_une_image(catalogue, couche, attendu):
+    couches, rapport = _lire(couche, catalogue=catalogue)
+    props = couches[0].props
+    assert (props.get("decalage_x", 0), props.get("decalage_y", 0)) == pytest.approx(attendu)
+    assert _messages(rapport, "avertissement") == []
+
+
+def test_ancrage_relatif_d_un_caractere_annonce(catalogue):
+    _, rapport = _lire(_caractere(anchorPoint={"x": 0, "y": -0.5}, anchorPointUnits="Relative"), catalogue=catalogue)
+    assert any("Point d'ancrage" in m for m in _messages(rapport, "avertissement"))
+
+
+def test_premier_marqueur_eteint_ne_cache_pas_les_autres(catalogue):
+    placement = {"type": "CIMMarkerPlacementInsidePolygon", "gridType": "Fixed", "stepX": 30, "stepY": 30}
+    eteint = _marqueur(_graphique(CARRE, _aplat()), markerPlacement=placement, enable=False)
+    allume = _marqueur(_graphique(CERCLE, _aplat()), markerPlacement=placement)
+    for couches in ((eteint, allume), (allume, eteint)):
+        racine = ET.fromstring(api.convertir(_fichier(*couches, genre="CIMPolygonSymbol"), "p.lyrx", catalogue).donnees)
+        enveloppe, = [c for c in racine.iter("layer") if c.get("class") == "PointPatternFill"]
+        assert enveloppe.get("enabled") == "1"
+        assert sorted(c.get("enabled") for c in enveloppe.iter("layer") if c.get("class") == "SimpleMarker") == ["0", "1"]
+
+
+def test_halo_d_un_symbole_annonce(catalogue):
+    lyrx = json.loads(_fichier(_marqueur(_graphique(CARRE, _aplat()))))
+    lyrx["layerDefinitions"][0]["renderer"]["symbol"]["symbol"].update(haloSize=1, haloSymbol={"type": "CIMPolygonSymbol", "symbolLayers": [_aplat()]})
+    rapport = api.convertir(json.dumps(lyrx).encode(), "p.lyrx", catalogue).rapport
+    assert any("Halo du symbole" in m for m in _messages(rapport))
+
+
+def test_contour_des_surfaces_en_sens_horaire(catalogue):
+    """ArcGIS parcourt les contours en sens horaire ; QGIS, dans le sens des données si on ne le lui dit pas."""
+    for genre, attendu in (("CIMPolygonSymbol", "1"), ("CIMPointSymbol", "0")):
+        qlr = api.convertir(_fichier(_aplat() if attendu == "1" else _caractere(), genre=genre), "p.lyrx", catalogue).donnees
+        assert ET.fromstring(qlr).find(".//renderer-v2/symbols/symbol").get("force_rhr") == attendu
