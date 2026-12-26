@@ -38,7 +38,7 @@
  "codeRepository": "https://github.com/YoGoCH/lyrx2qlr",
  "author": {"@type": "Person", "name": "Yoann", "url": "https://papetche.ch/"}}
 </script>
-<link rel="stylesheet" href="style.css?v=5fa8163e">
+<link rel="stylesheet" href="style.css?v=b7074c24">
 <!-- Style (papetche ou sobre) et mode (clair ou sombre) choisis la dernière fois, appliqués avant l'affichage pour éviter un clignotement -->
 <script>try { if (localStorage.getItem("lyrx2qlr-style") === "papetche") delete document.documentElement.dataset.style; var t = localStorage.getItem("lyrx2qlr-theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
@@ -82,8 +82,8 @@
 
   <section id="depot" class="depot" tabindex="0" aria-label="Déposer des fichiers" data-i18n-attr="aria-label:depot-zone">
     <p class="grand" data-i18n="depot-grand">Déposez vos fichiers ici</p>
-    <p><span data-i18n="depot-ou">ou </span><label class="lien"><span data-i18n="depot-choisir">choisissez-les</span><input id="choix" type="file" multiple accept=".lyrx,.qlr,.qml" hidden></label></p>
-    <p class="petit" data-i18n-html="depot-formats">.lyrx → .qlr &nbsp;·&nbsp; .qlr ou .qml → .lyrx &nbsp;·&nbsp; plusieurs fichiers à la fois</p>
+    <p><span data-i18n="depot-ou">ou </span><label class="lien"><span data-i18n="depot-choisir">choisissez-les</span><input id="choix" type="file" multiple accept=".lyrx,.qlr,.qml,.svg" hidden></label></p>
+    <p class="petit" data-i18n-html="depot-formats">.lyrx → .qlr &nbsp;·&nbsp; .qlr ou .qml → .lyrx &nbsp;·&nbsp; plusieurs fichiers à la fois<br>Symboles SVG d'un fichier QGIS : déposez aussi ses fichiers .svg.</p>
   </section>
 
   <label class="coche">
@@ -196,7 +196,7 @@
     <h2 id="titre-faq" data-i18n="faq-titre">Questions fréquentes</h2>
     <details>
       <summary data-i18n="faq-qml-q">Comment convertir un style QGIS .qml en .lyrx ?</summary>
-      <p data-i18n-html="faq-qml-r">Déposez le .qml dans le cadre ci-dessus : vous obtenez un .lyrx à ajouter à une carte d'ArcGIS Pro. Un .qml ne contient que le style, sans la source de données : il faudra donc la reconnecter dans ArcGIS Pro. Un .qlr, lui, garde la source.</p>
+      <p data-i18n-html="faq-qml-r">Déposez le .qml dans le cadre ci-dessus : vous obtenez un .lyrx à ajouter à une carte d'ArcGIS Pro. Un .qml ne contient que le style, sans la source de données : il faudra donc la reconnecter dans ArcGIS Pro. Un .qlr, lui, garde la source. Si le style utilise des symboles SVG rangés à part, déposez leurs fichiers .svg avec lui (ou après) : ils restent eux aussi dans votre navigateur.</p>
     </details>
     <details>
       <summary data-i18n="faq-lyrx-q">Comment ouvrir un .lyrx dans QGIS ?</summary>
@@ -327,14 +327,14 @@
 </aside>
 
 <script src="https://cdn.jsdelivr.net/npm/pyodide@0.29.4/pyodide.js"></script>
-<script src="langue.js?v=fc67d3e8"></script>
+<script src="langue.js?v=d1fac567"></script>
 <script src="apparence.js?v=cb74db19"></script>
 <script src="schema.js?v=ff42c8fd"></script>
 <script src="nouveautes.js?v=ded720ff"></script>
 <script src="compteur.js?v=c4cbf01d"></script>
 <script src="repli.js?v=366fb0bb"></script>
 <script src="hors_ligne.js?v=81f4b954"></script>
-<script src="contribuer.js?v=ad86d83f"></script>
-<script src="app.js?v=a076f346"></script>
+<script src="contribuer.js?v=c1d6b4ea"></script>
+<script src="app.js?v=c1a00b4b"></script>
 </body>
 </html>

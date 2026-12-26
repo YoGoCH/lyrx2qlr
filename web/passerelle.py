@@ -3,14 +3,17 @@
 Rien ne quitte le poste : les fichiers sont lus et convertis dans l'onglet du navigateur.
 """
 import json
+import re
 import sys
 
 sys.path.insert(0, "/coeur")
 
 from lyrx2qlr import __version__, api  # noqa: E402
+from lyrx2qlr.bibliotheque_svg import en_memoire  # noqa: E402
 from lyrx2qlr.catalogue import Catalogue  # noqa: E402
 
 _CATALOGUE = Catalogue.charger()
+_SVG_MANQUANT = re.compile(r"Symbole SVG « (.*?) » introuvable")
 
 
 def version() -> str:
@@ -22,11 +25,16 @@ def convertir(fichiers, garder_source=True, langue="fr"):
 
     garder_source : coche « Garder la source de données » de la page (les fichiers ne quittent pas le navigateur).
     langue : langue de la page, pour les rapports de l'archive. Les entrées viennent dans les deux langues
-    (« entrees » en français, « entrees_en » en anglais) : la page change de langue sans reconvertir."""
+    (« entrees » en français, « entrees_en » en anglais) : la page change de langue sans reconvertir.
+
+    Les fichiers .svg ne sont pas convertis : ce sont les symboles des fichiers QGIS déposés avec eux.
+    « svg_manquants » nomme ceux qui ont manqué."""
     if hasattr(fichiers, "to_py"):  # tableau JavaScript → liste Python
         fichiers = fichiers.to_py()
     lot = [(str(nom), bytes(donnees)) for nom, donnees in fichiers]
-    archive, resultats = api.convertir_lot(lot, _CATALOGUE, bool(garder_source), str(langue))
+    symboles = {nom: donnees for nom, donnees in lot if nom.lower().endswith(".svg")}
+    lot = [(nom, donnees) for nom, donnees in lot if nom not in symboles]
+    archive, resultats = api.convertir_lot(lot, _CATALOGUE, bool(garder_source), str(langue), en_memoire(symboles))
     sortie = []
     for r in resultats:
         sortie.append({
@@ -38,6 +46,7 @@ def convertir(fichiers, garder_source=True, langue="fr"):
             "pertes": r.rapport.compter("perte"),
             "avertissements": r.rapport.compter("avertissement"),
             "texte": r.rapport.en_texte(),
+            "svg_manquants": sorted({m.group(1) for m in (_SVG_MANQUANT.match(e.message) for e in r.rapport.entrees) if m}),
             "entrees": r.rapport.entrees_en("fr"),
             "entrees_en": r.rapport.entrees_en("en"),
         })

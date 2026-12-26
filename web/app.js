@@ -16,6 +16,7 @@ let dernier = null;      // derniers résultats, pour les réafficher si la lang
 let message = ["chargement", {}, ""];  // message d'état courant : [clé, valeurs, classe]
 let versions = null;
 let derniersFichiers = null;  // derniers fichiers déposés, reconvertis si la coche « Garder la source » change
+const svgDeposes = new Map();  // symboles .svg déposés depuis l'ouverture de la page : nom → fichier
 
 function dire(cle, valeurs = {}, classe = "") {
   message = [cle, valeurs, classe];
@@ -53,20 +54,32 @@ function verifier(r) {
   return r;
 }
 
-async function convertir(fichiers) {
-  fichiers = [...fichiers].filter(f => /\.(lyrx|qlr|qml)$/i.test(f.name));
-  if (!fichiers.length) { dire("aucun-fichier", {}, "erreur"); return; }
+// compter : faux quand on ne fait que reconvertir les mêmes fichiers avec de nouveaux symboles .svg
+async function convertir(fichiers, compter = true) {
+  const tous = [...fichiers];
+  const symboles = tous.filter(f => /\.svg$/i.test(f.name));
+  symboles.forEach(f => svgDeposes.set(f.name.toLowerCase(), f));
+  fichiers = tous.filter(f => /\.(lyrx|qlr|qml)$/i.test(f.name));
+  if (!fichiers.length) {
+    if (!symboles.length) dire("aucun-fichier", {}, "erreur");
+    else if (derniersFichiers) return convertir(derniersFichiers, false);
+    else dire("svg-seuls", { n: svgDeposes.size });
+    return;
+  }
   if (!passerelle) return;
   derniersFichiers = fichiers;
   dire("conversion", { n: fichiers.length });
-  const entrees = await Promise.all(fichiers.map(async f => [f.name, new Uint8Array(await f.arrayBuffer())]));
+  // Un SVG de plus de 1 Mo est refusé par le cœur : inutile d'en lire davantage
+  const lus = [...fichiers, ...svgDeposes.values()];
+  const entrees = await Promise.all(lus.map(async f => [f.name,
+    new Uint8Array(await (/\.svg$/i.test(f.name) ? f.slice(0, 1000001) : f).arrayBuffer())]));
   const reponse = passerelle.convertir(entrees, document.getElementById("garder-source").checked, I.langue);
   const [zip, json, donnees] = reponse.toJs();
   reponse.destroy();
   archive = zip;
   dernier = [JSON.parse(json), donnees];
   afficher(...dernier);
-  if (window.LYRX2QLR_COMPTER) window.LYRX2QLR_COMPTER(dernier[0].length, dernier[0].filter(r => r.reussi).length);
+  if (compter && window.LYRX2QLR_COMPTER) window.LYRX2QLR_COMPTER(dernier[0].length, dernier[0].filter(r => r.reussi).length);
 }
 
 const NIVEAUX = ["perte", "avertissement", "info"];
@@ -153,6 +166,19 @@ function afficher(resultats, donnees) {
       c.addEventListener("click", () => window.Contribuer.ouvrir({ fichier: original, type: "a_corriger" }));
       invitation.append(texte, c);
       li.append(invitation);
+    }
+    if (r.reussi && r.svg_manquants && r.svg_manquants.length) {
+      const rappel = document.createElement("p");
+      rappel.className = "invitation-envoi";
+      const texte = document.createElement("span");
+      texte.textContent = I.t("svg-manquants", { noms: r.svg_manquants.join(", ") });
+      const ajouter = document.createElement("button");
+      ajouter.type = "button";
+      ajouter.className = "ajouter-svg";
+      ajouter.textContent = I.t("svg-ajouter");
+      ajouter.addEventListener("click", () => choix.click());
+      rappel.append(texte, ajouter);
+      li.append(rappel);
     }
     if (r.entrees.length) {
       const details = document.createElement("details");
