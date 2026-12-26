@@ -28,6 +28,7 @@ import ast
 import datetime
 import hashlib
 import json
+import os
 import re
 import sys
 import time
@@ -113,7 +114,8 @@ def _equivalent(ecart: str) -> bool:
     return norme(m.group(1)) == norme(m.group(2))
 
 
-CORPUS = RACINE / "corpus"
+# LYRX2QLR_CORPUS : autre dossier corpus (une copie de travail lit celui du dépôt principal).
+CORPUS = Path(os.environ.get("LYRX2QLR_CORPUS") or RACINE / "corpus")
 SOURCES = CORPUS / "sources.json"
 FICHIERS = CORPUS / "fichiers"
 EXTENSIONS = (".lyrx", ".qml", ".qlr", ".aprx", ".stylx", ".mapx")
