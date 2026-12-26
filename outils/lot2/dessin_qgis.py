@@ -28,7 +28,7 @@ import xml.etree.ElementTree as ET
 from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsLayerDefinition, QgsMapRendererParallelJob,
                        QgsMapSettings, QgsProject, QgsRectangle, QgsVectorLayer)
 from qgis.PyQt.QtCore import QCoreApplication, QSize
-from qgis.PyQt.QtGui import QColor, QImage
+from qgis.PyQt.QtGui import QColor, QFontDatabase, QImage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from lyrx2qlr import api  # noqa: E402
@@ -39,6 +39,16 @@ import echelles  # noqa: E402  (même dossier)
 
 LARGEUR, HAUTEUR, DPI = 800, 620, 96
 LIMITE = 60  # secondes par dessin
+
+
+def charger_polices() -> None:
+    """Le rendu hors écran ne voit pas les polices du poste : sans elles, les marqueurs de police sortent
+    en carrés noirs ou en lettres. On charge celles de Windows (Wingdings…) et d'ArcGIS Pro (ESRI)."""
+    for dossier in (Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts",
+                    Path(r"C:\Program Files\ArcGIS\Pro\Resources\Fonts")):
+        for f in dossier.glob("*"):
+            if f.suffix.lower() in (".ttf", ".otf", ".ttc"):
+                QFontDatabase.addApplicationFont(str(f))
 
 
 def zone_dense(image: QImage, e: dict) -> dict:
@@ -235,6 +245,7 @@ def main() -> int:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QgsApplication([], True)
     app.initQgis()
+    charger_polices()
     cat = Catalogue.charger()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         for f in fichiers:

@@ -99,10 +99,6 @@ def pour_le_dessin(j: dict, donnees: Path) -> dict:
         if "featureTable" in d:
             d["visibility"] = True
             d["labelVisibility"] = False  # le dessin croisé juge les symboles (comme dessin_qgis)
-            # QGIS dessine sans tenir compte de la plage d'échelles de la couche (dessin_qgis) ; ArcGIS
-            # la respecte : une couche visible jusqu'au 1:1 000 restait blanche à l'échelle de l'emprise.
-            d.pop("minScale", None)
-            d.pop("maxScale", None)
         conn = (d.get("featureTable") or {}).get("dataConnection") or {}
         if conn.get("workspaceFactory") != "Shapefile":
             continue
@@ -171,6 +167,8 @@ def dessiner(lyrx: Path, png: Path, projet: Path, emprise: dict | None, plan: di
     couches = [y for x in couches for y in ([x] + (x.listLayers() if x.isGroupLayer else []))]
     c = next((x for x in couches if x.isFeatureLayer), couches[0])
     seuils = []
+    # QGIS dessine l'image principale sans tenir compte de la plage d'échelles (dessin_qgis) : on la
+    # neutralise de même, puis on la remet pour les essais à plusieurs échelles.
     for x in couches:
         if x.supports("VISIBLE"):
             x.visible = True
@@ -213,18 +211,25 @@ def dessiner(lyrx: Path, png: Path, projet: Path, emprise: dict | None, plan: di
     if liste_echelles or role == "apres":
         for x, mini, maxi in seuils:  # à ces échelles, les seuils de visibilité comptent
             x.minThreshold, x.maxThreshold = mini, maxi
-        dessiner_echelles(vue, c, png, role, emprise, liste_echelles)
+        dessiner_echelles(vue, c, png, role, emprise, liste_echelles, plan)
     return rendu, emprise
 
 
-def dessiner_echelles(vue, c, png: Path, role: str, emprise: dict, liste_echelles: tuple[int, ...]) -> None:
+def dessiner_echelles(vue, c, png: Path, role: str, emprise: dict, liste_echelles: tuple[int, ...],
+                      plan: dict | None = None) -> None:
     """Essai à plusieurs échelles (voir echelles.py)."""
     sortie, nom = png.parent, png.name[: -len(f".{role}.png")]
     if role == "avant":
-        d = arcpy.Describe(c.dataSource)
-        b = d.extent
-        a_faire = [(s, echelles.emprise(s, emprise, (b.XMin, b.YMin, b.XMax, b.YMax),
-                                        d.spatialReference.type == "Geographic")) for s in liste_echelles]
+        if plan:  # arcpy.Describe ne lit pas les tables fabriquées (GeoPackage) : étendue des cases du plan
+            cases = [k for x in plan["couches"] for k in x["cases"]]
+            b = (min(k["xmin"] for k in cases), min(k["ymin"] for k in cases),
+                 max(k["xmax"] for k in cases), max(k["ymax"] for k in cases))
+            geographique = arcpy.SpatialReference(plan["epsg"]).type == "Geographic"
+        else:
+            d = arcpy.Describe(c.dataSource)
+            b = (d.extent.XMin, d.extent.YMin, d.extent.XMax, d.extent.YMax)
+            geographique = d.spatialReference.type == "Geographic"
+        a_faire = [(s, echelles.emprise(s, emprise, b, geographique)) for s in liste_echelles]
     else:
         a_faire = echelles.emprises_notees(sortie, nom)
     for s, es in a_faire:

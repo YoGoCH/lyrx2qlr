@@ -252,7 +252,9 @@ def geometrie(genre: str, x: float, y: float, s: float):
     m = 0.08 * s
     if genre == "surface":
         return ogr.CreateGeometryFromWkt(
-            f"POLYGON(({x + m} {y + m},{x + s - m} {y + m},{x + s - m} {y + s - m},{x + m} {y + s - m},{x + m} {y + m}))")
+            # contour dans le sens horaire, comme dans un shapefile : ArcGIS le retourne ainsi de toute façon,
+            # QGIS non, et ses marqueurs de contour passaient dehors
+            f"POLYGON(({x + m} {y + m},{x + m} {y + s - m},{x + s - m} {y + s - m},{x + s - m} {y + m},{x + m} {y + m}))")
     if genre == "ligne":
         pts = [(0.08, 0.25), (0.36, 0.75), (0.64, 0.25), (0.92, 0.75)]
         return ogr.CreateGeometryFromWkt("LINESTRING(" + ",".join(f"{x + a * s} {y + b * s}" for a, b in pts) + ")")
