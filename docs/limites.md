@@ -219,10 +219,18 @@ requêtes de page, couches raster, couches de groupe avec effets.
   « à vérifier ».
 - **Ensemble de règles QGIS** (depuis la v1.12.0) : il devient des valeurs uniques sur une
   expression Arcade `When(condition 1, "classe 1", condition 2, "classe 2", …)`. Les règles
-  imbriquées sont jointes par AND, une règle « ELSE » prend la condition de sa parente, une règle
-  parente qui dessine donne son symbole à ses enfants, une règle décochée est omise. Différences
-  annoncées : une entité qui répond à plusieurs règles ne reçoit que le symbole de la première
-  (QGIS les dessine toutes) ; les échelles de visibilité propres à une règle ne sont pas reprises.
+  imbriquées sont jointes par AND. Les règles qui se superposent donnent une classe par combinaison
+  possible (« A + B »), symboles empilés comme dans QGIS ; les filtres qui s'excluent (« type = 1 » et
+  « type = 2 ») n'en créent pas. Au-delà de 400 combinaisons essayées, ou de 60 classes (3 par règle s'il y a
+  plus de 20 règles), une entité ne reçoit que le symbole de la première règle : le rapport le signale.
+  Une règle décochée ou hors de ses échelles n'est pas dessinée, mais « ELSE » ne la remplace pas (comme QGIS).
+  Des règles superposées d'opacités différentes prennent celle de la dernière (signalé).
+- **Échelles propres à une règle ou à une classe** : écrites sur les symboles des classes d'ArcGIS Pro (échelles
+  du symbole et « autres symboles »), et relues en ensemble de règles dans QGIS. ArcGIS Pro 3.7 ignore les
+  échelles d'un « Symbole unique » : la couche reçoit alors des valeurs uniques à une seule classe. Quand deux
+  plages d'ArcGIS se recouvrent, il dessine le symbole qui s'arrête le plus tôt en dézoomant : QGIS reçoit
+  des plages découpées de la même façon. À l'échelle exacte d'une limite, les deux logiciels peuvent choisir
+  chacun un côté.
 - **Vérification dans ArcGIS Pro** (lot 2, ArcGIS Pro 3.7, novembre 2026) : les .lyrx produits
   à partir de tous les fichiers de test sont ouverts et réenregistrés par ArcGIS, et dessinés à
   côté de l'original. Voir [lot2.md](lot2.md). Les dessins ne seront jamais identiques au

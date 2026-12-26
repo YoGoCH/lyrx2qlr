@@ -60,6 +60,11 @@
   "regles_qgis_simples": {
     "_doc": "Ensemble de règles QGIS converti en valeurs uniques quand chaque règle est « champ = valeur » ou « champ IN (valeurs) » sur un même champ. Groupes : 1 = champ entre guillemets, 2 = champ sans guillemets, 3 = valeur(s).",
     "egal": "\\s*(?:\"((?:[^\"]|\"\")+)\"|([A-Za-z_][A-Za-z0-9_]*))\\s*=\\s*('(?:[^']|'')*'|-?\\d+(?:\\.\\d+)?)\\s*",
-    "dans": "\\s*(?:\"((?:[^\"]|\"\")+)\"|([A-Za-z_][A-Za-z0-9_]*))\\s+IN\\s*\\((.*)\\)\\s*"
+    "dans": "\\s*(?:\"((?:[^\"]|\"\")+)\"|([A-Za-z_][A-Za-z0-9_]*))\\s+IN\\s*\\((.*)\\)\\s*",
+    "nul": "\\s*(?:\"((?:[^\"]|\"\")+)\"|([A-Za-z_][A-Za-z0-9_]*))\\s+IS\\s+NULL\\s*",
+    "_doc_expression": "Les mêmes filtres quand le sujet est une expression entre parenthèses, comme lyrx2qlr les écrit.",
+    "egal_expression": "\\((.+)\\) = ('(?:[^']|'')*')",
+    "dans_expression": "\\((.+)\\) IN \\(((?:'(?:[^']|'')*'(?:, )?)+)\\)",
+    "nul_expression": "\\((.+)\\) IS NULL"
   }
 }

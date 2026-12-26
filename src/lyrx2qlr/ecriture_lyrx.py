@@ -149,7 +149,8 @@ class EcrivainLyrx:
                 valeurs = [{"type": "CIMUniqueValue", "fieldValues": [self._valeur(v, ou) for v in tuple_]} for tuple_ in (k.valeurs or [[""]])]
                 classes.append({"type": "CIMUniqueValueClass", "label": k.etiquette, "patch": "Default",
                                 "symbol": self.reference(k.symbole, geometrie, f"{ou} > classe « {k.etiquette} »"),
-                                "values": valeurs, "visible": k.visible})
+                                "values": valeurs, "visible": k.visible,
+                                **self._autres_symboles(k, geometrie, f"{ou} > classe « {k.etiquette} »")})
             r.update({"defaultLabel": rendu.etiquette_defaut,
                       "defaultSymbol": self.reference(rendu.symbole_defaut, geometrie, ou + " > autres valeurs"),
                       "defaultSymbolPatch": "Default", "fields": list(rendu.champs),
@@ -176,7 +177,8 @@ class EcrivainLyrx:
                 symbole = Symbole(symbole.genre, [])
             breaks.append({"type": "CIMClassBreak", "label": k.etiquette, "patch": "Default",
                            "symbol": self.reference(symbole, geometrie, f"{ou} > classe « {k.etiquette} »"),
-                           "upperBound": _borne(k.max)})
+                           "upperBound": _borne(k.max),
+                           **(self._autres_symboles(k, geometrie, f"{ou} > classe « {k.etiquette} »") if k.visible else {})})
             precedent = k.max
         methode, _ = self.conv.liste_depuis_pivot("methodes_classification", "lyrx", rendu.methode or "manuelle", ou)
         type_classes = self.cat.rendus.get("classe_type_lyrx", "GraduatedColor")
@@ -211,7 +213,17 @@ class EcrivainLyrx:
                 ref["primitiveOverrides"] = self._remplacements
         finally:
             self._remplacements = avant
+        if symbole.echelle_min:
+            ref["minScale"] = symbole.echelle_min
+        if symbole.echelle_max:
+            ref["maxScale"] = symbole.echelle_max
         return ref
+
+    def _autres_symboles(self, classe: Classe, geometrie: str, ou: str) -> dict:
+        """Symboles de la classe à d'autres échelles (« alternateSymbols » d'ArcGIS Pro)."""
+        if not classe.variantes:
+            return {}
+        return {"alternateSymbols": [self.reference(s, geometrie, ou) for s in classe.variantes]}
 
     def symbole(self, symbole: Symbole, ou: str) -> dict:
         type_cim = self.cat.genre(symbole.genre)["lyrx"]

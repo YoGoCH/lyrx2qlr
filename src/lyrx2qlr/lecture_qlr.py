@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import dynamiques, sources, svg as dessin_svg, syntaxe, xml_sur
+from . import dynamiques, regles, regles_xml, sources, svg as dessin_svg, syntaxe, xml_sur
 from .bibliotheque_svg import TAILLE_MAX, Resolveur, est_distant, est_reseau, nom_court
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
@@ -315,137 +315,124 @@ class LecteurQlr:
         """Ensemble de règles « une valeur par règle » sur un même champ → valeurs uniques.
 
         Accepté : un seul niveau de règles, chacune avec un symbole et un filtre « champ = valeur »,
-        « champ IN (valeurs) » ou « ELSE ». Sinon : None (le rendu reste « non pris en charge »)."""
-        motifs = self.cat.rendus.get("regles_qgis_simples", {})
+        « champ IN (valeurs) », « champ IS NULL » ou « ELSE ». Une valeur ne revient dans deux règles que si
+        leurs échelles ne se touchent pas. Sinon : None (voir _regles_expression)."""
         racine = r.find("rules")
         regles = racine.findall("rule") if racine is not None else []
-        if not regles or not motifs:
+        if not regles:
             return None
-        champ_commun: Optional[str] = None
-        classes: list[Classe] = []
-        defaut = None
-        etiquette_defaut = ""
-        echelles = False
-        for regle in regles:
-            if regle.find("rule") is not None or regle.get("symbol") is None:
-                return None
-            filtre = (regle.get("filter") or "").strip()
-            sym = symboles.get(regle.get("symbol"))
-            libelle = regle.get("label") or ""
-            echelles = echelles or bool(regle.get("scalemaxdenom") or regle.get("scalemindenom"))
-            if filtre.upper() == "ELSE" or regle.get("else") == "1":
-                defaut = self.lire_symbole(sym, f"{ou} > autres valeurs") if sym is not None else None
-                etiquette_defaut = libelle
-                continue
-            champ, valeurs = None, None
-            m = re.fullmatch(motifs["egal"], filtre, re.S | re.I)
-            if m:
-                champ, valeurs = m.group(1) or m.group(2), [m.group(3)]
+        lues = regles_xml.lire_simples(self.cat, regles)
+        if lues is None:
+            return None
+        rendu = Rendu(type=lues.type)
+        self._champs(rendu, lues.sujet, ou) if lues.sujet else None
+        for k in lues.classes:
+            symboles_lus = []
+            for regle in k.regles:
+                sym = symboles.get(regle.get("symbol"))
+                s = self.lire_symbole(sym, f"{ou} > classe « {k.etiquette} »") if sym is not None else None
+                if s is not None:
+                    s.echelle_max, s.echelle_min = regles_xml.echelles(regle)
+                    symboles_lus.append(s)
+            symboles_lus.sort(key=lambda s: s.echelle_max or 0)
+            symbole = symboles_lus[0] if symboles_lus else None
+            if k.defaut:
+                rendu.symbole_defaut, rendu.etiquette_defaut = symbole, k.etiquette
             else:
-                m = re.fullmatch(motifs["dans"], filtre, re.S | re.I)
-                if m:
-                    champ = m.group(1) or m.group(2)
-                    valeurs = [v.strip() for v in re.split(r",(?=(?:[^']*'[^']*')*[^']*$)", m.group(3))]
-            if champ is None or (champ_commun is not None and champ != champ_commun):
-                return None
-            champ_commun = champ
-            textes = []
-            for v in valeurs:
-                if v.startswith("'") and v.endswith("'") and len(v) >= 2:
-                    textes.append(v[1:-1].replace("''", "'"))
-                elif re.fullmatch(r"-?\d+(?:\.\d+)?", v):
-                    textes.append(v)
-                else:
-                    return None
-            symbole = self.lire_symbole(sym, f"{ou} > classe « {libelle} »") if sym is not None else None
-            classes.append(Classe(symbole=symbole, etiquette=libelle, valeurs=[[v] for v in textes],
-                                  visible=regle.get("checkstate", "1") != "0"))
-        if not classes:
-            return None
-        self.rapport.info(ou, f"Ensemble de règles QGIS (une valeur par règle sur « {champ_commun} ») converti en valeurs uniques.")
-        if echelles:
-            self.rapport.avertir(ou, "Échelles de visibilité propres à certaines règles : non reprises (ArcGIS les règle par couche).")
-        return Rendu(type="categories", champs=[champ_commun], classes=classes,
-                     symbole_defaut=defaut, etiquette_defaut=etiquette_defaut)
+                rendu.classes.append(Classe(symbole=symbole, etiquette=k.etiquette, valeurs=k.valeurs, min=k.min, max=k.max,
+                                            visible=k.regles[0].get("checkstate", "1") != "0", variantes=symboles_lus[1:]))
+        if rendu.type == "classes":
+            rendu.methode = "manuelle"
+        if rendu.type == "categories":
+            self.rapport.info(ou, f"Ensemble de règles QGIS (une valeur par règle sur « {(rendu.champs or [rendu.expression])[0]} ») converti en valeurs uniques.")
+        return rendu
 
     def _regles_expression(self, r: ET.Element, symboles: dict, ou: str) -> Optional[Rendu]:
         """Ensemble de règles quelconque → valeurs uniques sur une expression CASE WHEN (When() en Arcade).
 
-        Chaque règle qui dessine devient une classe ; sa condition est celle de la règle, jointe par AND à
-        celles des règles parentes. Une règle « ELSE » prend la condition de sa règle parente et vient après
-        ses sœurs : l'expression choisit la première condition remplie. Une règle parente qui dessine aussi
-        donne à ses enfants son symbole, sous le leur. Une règle décochée n'est pas dessinée par QGIS : omise.
-        None si un filtre n'est pas compris (le rendu reste « non pris en charge »)."""
+        Chaque combinaison de règles qu'une entité peut remplir devient une classe (voir regles.py) : ses symboles
+        s'empilent comme dans QGIS, et changent selon l'échelle. None si un filtre n'est pas compris (le rendu
+        reste « non pris en charge »)."""
         racine = r.find("rules")
         if racine is None or not racine.findall("rule"):
             return None
-        classes: list[tuple] = []  # (condition, libellé, symbole)
-        defaut: list = []
-        echelles = False
+        lus: list[Optional[Symbole]] = []
 
-        def fusion(pile: list[Symbole]) -> Optional[Symbole]:
-            pile = [s for s in pile if s is not None]
-            if not pile:
-                return None
-            if len(pile) == 1:
-                return pile[0]
-            genre = pile[-1].genre
-            return Symbole(genre=genre, couches=[copy.deepcopy(c) for s in pile if s.genre == genre for c in s.couches],
-                           opacite=pile[-1].opacite)
+        def lire(noeuds: list, parent: Optional[regles.Regle], actif: bool) -> list:
+            sortie = []
+            for x in noeuds:
+                filtre = (x.get("filter") or "").strip()
+                sinon = filtre.upper() == "ELSE" or x.get("else") == "1"
+                bas, haut = regles_xml.echelles(x)
+                libelle = " ".join((x.get("label") or "").split())
+                regle = regles.Regle(filtre=syntaxe.lire_qgis(filtre) if filtre and not sinon else None, sinon=sinon,
+                                     libelle=libelle or ("" if sinon else " ".join(filtre.split())), parent=parent,
+                                     active=x.get("checkstate", "1") != "0", bas=bas or 0.0, haut=haut or float("inf"))
+                sym = symboles.get(x.get("symbol")) if x.get("symbol") is not None else None
+                if sym is not None:
+                    dessine = actif and regle.active
+                    s = self.lire_symbole(sym, f"{ou} > règle « {regle.nom()} »") if dessine else None
+                    if s is not None or not dessine:
+                        regle.symbole = len(lus)
+                        lus.append(s)
+                regle.enfants = lire(x.findall("rule"), regle, actif and regle.active)
+                sortie.append(regle)
+            return sortie
 
-        def parcourir(regles: list, condition, libelle_parent: str, pile: list) -> None:
-            nonlocal echelles
-            est_else = [(x.get("filter") or "").strip().upper() == "ELSE" or x.get("else") == "1" for x in regles]
-            for regle, sinon in sorted(zip(regles, est_else), key=lambda x: x[1]):
-                if regle.get("checkstate", "1") == "0":
+        def symboles_de(k: regles.Combinaison) -> list[Symbole]:
+            sortie = []
+            for bas, haut, dessinees in k.plages:
+                pile = [lus[x.symbole] for x in dessinees if lus[x.symbole] is not None]
+                if not pile:
                     continue
-                filtre = (regle.get("filter") or "").strip()
-                if sinon or not filtre:
-                    cond = condition
-                else:
-                    cond = syntaxe.et(condition, syntaxe.lire_qgis(filtre))
-                echelles = echelles or bool(regle.get("scalemaxdenom") or regle.get("scalemindenom"))
-                libelle = (regle.get("label") or "").strip() or ("" if sinon else filtre)
-                nom = " / ".join(x for x in (libelle_parent, libelle) if x)
-                sym = None
-                if regle.get("symbol") is not None and symboles.get(regle.get("symbol")) is not None:
-                    sym = self.lire_symbole(symboles[regle.get("symbol")], f"{ou} > règle « {nom or filtre} »")
-                enfants = regle.findall("rule")
-                if enfants:
-                    parcourir(enfants, cond, nom, pile + [sym])
-                if sym is None:
-                    continue
-                if cond is None and sinon and not libelle_parent:
-                    defaut.append((nom, fusion(pile + [sym])))
-                else:
-                    classes.append((cond, nom, fusion(pile + [sym])))
+                if len({s.opacite for s in pile}) > 1:
+                    self.rapport.avertir(ou, f"Règles superposées « {k.libelle()} » : leurs symboles ont des opacités différentes, "
+                                             "celle du dernier est reprise pour tous.")
+                sortie.append(Symbole(genre=pile[-1].genre, couches=[copy.deepcopy(c) for s in pile for c in s.couches],
+                                      opacite=pile[-1].opacite, echelle_max=bas or None,
+                                      echelle_min=haut if haut < float("inf") else None))
+            return sortie
 
         try:
-            parcourir(racine.findall("rule"), None, "", [])
-            if not classes:
+            combinaisons, autres, exact = regles.combiner(lire(racine.findall("rule"), None, True))
+            if not combinaisons and not autres.plages:
                 return None
+            defaut, etiquette_defaut = symboles_de(autres), autres.libelle()
+            a_echelles = any(s.echelle_min or s.echelle_max for s in defaut)
+            if not combinaisons and not a_echelles:
+                return Rendu(type="unique", classes=[Classe(defaut[0], etiquette_defaut)]) if defaut else None
             pris: set[str] = set()
             paires, liste = [], []
-            for cond, nom, sym in classes:
-                cle, k = nom or "Règle", 2
+            entrees = [(k.condition, k.libelle(), symboles_de(k), k) for k in combinaisons]
+            # Le symbole « autres valeurs » d'ArcGIS n'a qu'une plage d'échelles, un symbole unique n'en a aucune.
+            if len(defaut) > 1 or not combinaisons:
+                entrees.append((("bool", True), etiquette_defaut, defaut, None))
+                defaut, etiquette_defaut = [], ""
+            for cond, nom, syms, k in entrees:
+                cle, n = nom or "Règle", 2
                 while cle in pris:
-                    cle, k = f"{nom or 'Règle'} ({k})", k + 1
+                    cle, n = f"{nom or 'Règle'} ({n})", n + 1
                 pris.add(cle)
-                paires.append((cond if cond is not None else ("bool", True), ("txt", cle)))
-                liste.append(Classe(symbole=sym, etiquette=cle, valeurs=[[cle]]))
+                paires.append((cond, ("txt", cle)))
+                genre = next((s.genre for s in lus if s is not None), "point")
+                liste.append((k.ordre if k else len(lus) + 10 ** 6, Classe(
+                    symbole=syms[0] if syms else Symbole(genre), etiquette=cle, valeurs=[[cle]],
+                    visible=bool(syms), variantes=syms[1:])))
             expression = syntaxe.ecrire_qgis(("cas", paires, None))
             self.conv.expr.arcade_depuis_qgis(expression)  # ArcGIS doit pouvoir la lire
         except syntaxe.ErreurSyntaxe as e:
             self.rapport.avertir(ou, f"Ensemble de règles QGIS : un filtre n'a pas pu être traduit en Arcade ({e}).",
                                  "Étendre syntaxe.py ou « fonctions_arcade » dans catalogues/expressions.json.")
             return None
-        self.rapport.avertir(ou, "Ensemble de règles QGIS converti en valeurs uniques sur une expression (When en Arcade) : "
-                                 "une entité qui répond à plusieurs règles ne reçoit que le symbole de la première, "
-                                 "alors que QGIS dessine toutes les règles qui conviennent.")
-        if echelles:
-            self.rapport.avertir(ou, "Échelles de visibilité propres à certaines règles : non reprises (ArcGIS les règle par couche).")
-        return Rendu(type="categories", expression=expression, classes=liste,
-                     symbole_defaut=defaut[0][1] if defaut else None, etiquette_defaut=defaut[0][0] if defaut else "")
+        if exact:
+            self.rapport.info(ou, "Ensemble de règles QGIS converti en valeurs uniques sur une expression (When en Arcade) : "
+                                  "une classe par combinaison de règles possible, symboles empilés comme dans QGIS.")
+        else:
+            self.rapport.avertir(ou, "Ensemble de règles QGIS converti en valeurs uniques sur une expression (When en Arcade) : "
+                                     "une entité qui répond à plusieurs règles ne reçoit que le symbole de la première, "
+                                     "alors que QGIS dessine toutes les règles qui conviennent.")
+        return Rendu(type="categories", expression=expression, classes=[k for _, k in sorted(liste, key=lambda x: x[0])],
+                     symbole_defaut=defaut[0] if defaut else None, etiquette_defaut=etiquette_defaut)
 
     def _champs(self, rendu: Rendu, attr: str, ou: str) -> None:
         sep = self.cat.rendus.get("separateur_valeurs", ", ")

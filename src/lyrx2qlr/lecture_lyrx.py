@@ -9,7 +9,7 @@ from . import chemins, dynamiques, sources
 from .catalogue import Catalogue
 from .marqueurs_lyrx import LecteurMarqueurs, ancre_en_decalage, sens_direct
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
-                     Source, Symbole, regler_niveaux, vide_en_aucun)
+                     Source, Symbole, regler_niveaux, vide_en_aucun, plages_sans_recouvrement)
 from .proprietes import Convertisseur, est_trivial, lire_lyrx
 from .rapport import Rapport
 
@@ -210,6 +210,9 @@ class LecteurLyrx:
         rendu = Rendu(type=pivot)
         if pivot == "unique":
             rendu.classes.append(Classe(self.lire_symbole(r.get("symbol"), ou + " > symbole"), r.get("label") or ""))
+            s = rendu.classes[0].symbole
+            if s is not None:  # ArcGIS Pro ne tient pas compte des échelles d'un symbole unique (vérifié par le dessin)
+                s.echelle_min = s.echelle_max = None
         elif pivot == "categories":
             rendu.champs = list(r.get("fields") or [])
             if r.get("valueExpressionInfo"):
@@ -223,9 +226,10 @@ class LecteurLyrx:
                         # Un texte vide reste un texte vide (« <Null> » est la valeur nulle d'ArcGIS).
                         valeurs.append([self.conv.liste_vers_pivot("valeurs_speciales", "lyrx", _texte(v), ou, _texte(v))
                                         for v in uv.get("fieldValues") or []])
+                    symbole, variantes = self._symboles_de_classe(k, f"{ou} > classe « {k.get('label', '')} »")
                     rendu.classes.append(Classe(
-                        symbole=self.lire_symbole(k.get("symbol"), f"{ou} > classe « {k.get('label', '')} »"),
-                        etiquette=k.get("label") or "", valeurs=valeurs, visible=k.get("visible", True)))
+                        symbole=symbole,
+                        etiquette=k.get("label") or "", valeurs=valeurs, visible=k.get("visible", True), variantes=variantes))
             if r.get("useDefaultSymbol") and r.get("defaultSymbol"):
                 rendu.symbole_defaut = self.lire_symbole(r["defaultSymbol"], ou + " > autres valeurs")
                 rendu.etiquette_defaut = (r.get("defaultLabel") or "") if rendu.symbole_defaut else ""
@@ -245,14 +249,22 @@ class LecteurLyrx:
                     bas = 0.0 if haut >= 0 else haut - abs(haut)
                     self.rapport.avertir(ou, f"Borne inférieure de la première classe absente du .lyrx : fixée à {bas:g}.",
                                          "Vérifier la première classe dans QGIS.")
+                symbole, variantes = self._symboles_de_classe(b, f"{ou} > classe « {b.get('label', '')} »")
                 rendu.classes.append(Classe(
-                    symbole=self.lire_symbole(b.get("symbol"), f"{ou} > classe « {b.get('label', '')} »"),
-                    etiquette=b.get("label") or "", min=float(bas), max=haut))
+                    symbole=symbole,
+                    etiquette=b.get("label") or "", min=float(bas), max=haut, variantes=variantes))
                 bas = haut
             if r.get("useDefaultSymbol") and r.get("defaultSymbol"):
                 rendu.symbole_defaut = self.lire_symbole(r["defaultSymbol"], ou + " > autres valeurs")
                 rendu.etiquette_defaut = (r.get("defaultLabel") or "") if rendu.symbole_defaut else ""
         return rendu
+
+    def _symboles_de_classe(self, classe: dict, ou: str) -> tuple[Optional[Symbole], list[Symbole]]:
+        """Symbole d'une classe, et ses autres symboles à d'autres échelles (« alternateSymbols »)."""
+        principal = self.lire_symbole(classe.get("symbol"), ou)
+        autres = [self.lire_symbole(s, ou) for s in classe.get("alternateSymbols") or [] if isinstance(s, dict)]
+        lus = plages_sans_recouvrement([s for s in [principal] + autres if s is not None])
+        return (lus[0], lus[1:]) if lus else (None, [])
 
     # -- symboles ------------------------------------------------------------------
     def lire_symbole(self, ref: Optional[dict], ou: str) -> Optional[Symbole]:
@@ -263,6 +275,8 @@ class LecteurLyrx:
                                for o in ref.get("primitiveOverrides") or [] if isinstance(o, dict)}
         try:
             symbole = self._lire_symbole(ref, ou)
+            if symbole is not None:
+                symbole.echelle_min, symbole.echelle_max = ref.get("minScale") or None, ref.get("maxScale") or None
             for (_, propriete), o in self._remplacements.items():
                 expression = (o.get("valueExpressionInfo") or {}).get("expression") or o.get("expression") or ""
                 self.rapport.perte(ou, f"Propriété « {propriete} » du symbole reliée à une expression dans ArcGIS Pro "
