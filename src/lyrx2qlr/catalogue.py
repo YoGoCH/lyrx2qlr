@@ -154,6 +154,10 @@ class Catalogue:
                 erreurs.append(f"listes.{nom} : « inconnu » doit valoir garder ou signaler")
         noms_formes = {f["qgis"] for f in self.formes["formes"]}
         for s in self.polices.get("substitutions", []):
+            if "dessin" in s:
+                if not _contours_valides(s["dessin"]):
+                    erreurs.append(f"polices : caractère {s.get('caractere')} de « {s.get('police')} » : « dessin » illisible")
+                continue
             if s.get("forme") not in noms_formes:
                 erreurs.append(f"polices : forme « {s.get('forme')} » absente de formes.json")
             if s.get("rendu", "plein") not in ("plein", "creux", "trait"):
@@ -269,3 +273,10 @@ def catalogue_defaut() -> Catalogue:
     if _DEFAUT is None:
         _DEFAUT = Catalogue.charger()
     return _DEFAUT
+
+
+def _contours_valides(contours: Any) -> bool:
+    """Liste de contours d'au moins deux points, chacun de 2 ou 6 nombres (voir dessins.py)."""
+    return isinstance(contours, list) and bool(contours) and all(
+        isinstance(c, list) and len(c) > 1 and all(
+            isinstance(p, list) and len(p) in (2, 6) and all(isinstance(v, (int, float)) for v in p) for p in c) for c in contours)

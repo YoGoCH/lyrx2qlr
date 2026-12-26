@@ -5,6 +5,7 @@
     "« substitutions » : vers QGIS, le caractère est remplacé par un marqueur simple de la forme indiquée (voir formes.json).",
     "« facteur_taille » : encombrement du glyphe (mesuré sur la police) divisé par celui de la forme QGIS (mesuré par outils/lot2/formes_qgis.py).",
     "« rendu » : « plein » (forme remplie), « creux » (contour seul) ou « trait » (croix : dessinée par le contour). Pour creux et trait, « epaisseur » est l'épaisseur du trait du glyphe, en fraction de la taille de police.",
+    "« dessin » : à la place de « forme », contours dessinés à la main dans un carré de -50 à 50, y vers le haut, remplis en pair-impair (un anneau dans un autre est un trou) ; point [x, y] ou courbe [x, y, c1x, c1y, c2x, c2y]. « facteur_taille » est alors le côté du carré.",
     "« angle » : rotation ajoutée (degrés), quand la forme QGIS n'a pas la même orientation que le glyphe.",
     "Mesures et galerie : outils/lot2/polices_esri.py, docs/lot2.md. Première source : ancienne ébauche FME de Yoann."
   ],
@@ -38,6 +39,14 @@
     {"police": "ESRI Default Marker", "caractere": 199, "forme": "circle", "facteur_taille": 0.411, "rendu": "plein"},
     {"police": "ESRI Default Marker", "caractere": 200, "forme": "circle", "facteur_taille": 0.48, "rendu": "plein"},
     {"police": "ESRI Default Marker", "caractere": 201, "forme": "square", "facteur_taille": 0.661, "rendu": "plein"},
-    {"police": "ESRI Default Marker", "caractere": 203, "forme": "cross", "facteur_taille": 0.594, "rendu": "trait", "epaisseur": 0.1}
+    {"police": "ESRI Default Marker", "caractere": 203, "forme": "cross", "facteur_taille": 0.594, "rendu": "trait", "epaisseur": 0.1},
+    {"police": "ESRI Default Marker", "caractere": 205, "forme": "cross", "facteur_taille": 0.614, "rendu": "trait", "epaisseur": 0.08},
+    {"police": "ESRI Default Marker", "caractere": 207, "forme": "cross", "facteur_taille": 0.634, "rendu": "trait", "epaisseur": 0.06},
+    {"police": "ESRI Default Marker", "caractere": 173, "forme": "octagon", "facteur_taille": 0.685, "rendu": "creux", "epaisseur": 0.02},
+    {"police": "ESRI Default Marker", "caractere": 80, "facteur_taille": 0.7, "dessin": [[[50, 0], [0, 50, 50, 27.61, 27.61, 50], [-50, 0, -27.61, 50, -50, 27.61], [0, -50, -50, -27.61, -27.61, -50], [50, 0, 27.61, -50, 50, -27.61]], [[41.1, 0], [0, 41.1, 41.1, 22.7, 22.7, 41.1], [-41.1, 0, -22.7, 41.1, -41.1, 22.7], [0, -41.1, -41.1, -22.7, -22.7, -41.1], [41.1, 0, 22.7, -41.1, 41.1, -22.7]], [[29.1, 0], [0, 29.1, 29.1, 16.07, 16.07, 29.1], [-29.1, 0, -16.07, 29.1, -29.1, 16.07], [0, -29.1, -29.1, -16.07, -16.07, -29.1], [29.1, 0, 16.07, -29.1, 29.1, -16.07]]]},
+    {"police": "ESRI Default Marker", "caractere": 88, "facteur_taille": 0.701, "dessin": [[[-28.5, 0], [0, 50], [28.5, 0], [0, -50]]]},
+    {"police": "ESRI Default Marker", "caractere": 107, "facteur_taille": 0.678, "dessin": [[[50, -7.8], [50, 7.8], [18.83, 7.8], [40.87, 29.84], [29.84, 40.87], [7.8, 18.83], [7.8, 50], [-7.8, 50], [-7.8, 18.83], [-29.84, 40.87], [-40.87, 29.84], [-18.83, 7.8], [-50, 7.8], [-50, -7.8], [-18.83, -7.8], [-40.87, -29.84], [-29.84, -40.87], [-7.8, -18.83], [-7.8, -50], [7.8, -50], [7.8, -18.83], [29.84, -40.87], [40.87, -29.84], [18.83, -7.8]]]},
+    {"police": "ESRI Default Marker", "caractere": 182, "facteur_taille": 0.554, "dessin": [[[11.8, 3.2], [0, 15, 11.8, 9.72, 6.52, 15], [-11.8, 3.2, -6.52, 15, -11.8, 9.72], [0, -8.6, -11.8, -3.32, -6.52, -8.6], [11.8, 3.2, 6.52, -8.6, 11.8, -3.32]], [[50, 3.2], [25, 46.5, 50, 21.06, 40.47, 37.57], [7.4, 16.02], [14.8, 3.2, 11.98, 13.37, 14.8, 8.49]], [[-25, 46.5], [-50, 3.2, -40.47, 37.57, -50, 21.06], [-14.8, 3.2], [-7.4, 16.02, -14.8, 8.49, -11.98, 13.37]], [[-25, -40.1], [25, -40.1, -9.53, -49.03, 9.53, -49.03], [7.4, -9.62], [-7.4, -9.62, 2.82, -12.26, -2.82, -12.26]]]},
+    {"police": "ESRI Default Marker", "caractere": 198, "facteur_taille": 0.7, "dessin": [[[50, 36.3], [36.3, 50, 50, 43.87, 43.87, 50], [-36.3, 50], [-50, 36.3, -43.87, 50, -50, 43.87], [-50, -36.3], [-36.3, -50, -50, -43.87, -43.87, -50], [36.3, -50], [50, -36.3, 43.87, -50, 50, -43.87]]]}
   ]
 }

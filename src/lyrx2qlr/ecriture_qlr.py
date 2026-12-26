@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import dynamiques, sources
+from . import dessins, dynamiques, sources
 from .catalogue import DOSSIER_MODELES, Catalogue
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole, rotation_vers_qgis
 from .proprietes import Convertisseur, ProprietesXml, ecrire_qgis
@@ -350,6 +350,8 @@ class EcrivainQlr:
         code = cs.props.get("caractere")
         for s in self.cat.polices.get("substitutions", []):
             if s["police"] == police and int(s["caractere"]) == int(code or -1):
+                if "dessin" in s:
+                    return self._dessiner_caractere(cs, s, ou)
                 self.rapport.avertir(ou, f"Caractère n° {code} de la police « {police} » remplacé par la forme "
                                          f"« {s['forme']} » (police propre à ArcGIS, absente de QGIS).",
                                      "Table de remplacement : catalogues/polices.json.")
@@ -374,10 +376,22 @@ class EcrivainQlr:
                                  "Installer la police, ou ajouter une substitution dans catalogues/polices.json.")
         return cs
 
+    def _dessiner_caractere(self, cs: CoucheSymbole, s: dict, ou: str) -> CoucheSymbole:
+        """Caractère remplacé par le dessin du catalogue."""
+        self.rapport.avertir(ou, f"Caractère n° {s['caractere']} de la police « {s['police']} » remplacé par un dessin de même forme "
+                                 "(police propre à ArcGIS, absente de QGIS).", "Table de remplacement : catalogues/polices.json.")
+        dessin = dessins.graphique("surface", s["dessin"], cs.props.get("couleur") or [0, 0, 0, 255], None, 0)
+        props = {k: v for k, v in cs.props.items() if k in ("angle", "decalage_x", "decalage_y")}
+        props["taille"] = round(float(cs.props.get("taille") or 10) * float(s.get("facteur_taille", 1)), 4)
+        return CoucheSymbole(type="marqueur_vectoriel", props={"dessin": [dessin] if dessin else [], **props}, actif=cs.actif,
+                             placement=cs.placement, niveau=cs.niveau, dynamiques=self._dynamiques_substituees(cs, s, ou))
+
     def _dynamiques_substituees(self, cs: CoucheSymbole, substitution: dict, ou: str) -> dict:
         """Propriétés calculées d'un caractère → celles de la forme qui le remplace."""
         plein = substitution.get("rendu", "plein") == "plein"
         cibles = {"couleur": ("couleur", "couleur_contour") if plein else ("couleur_contour",), "taille": ("taille",)}
+        if "dessin" in substitution:
+            del cibles["couleur"]  # les couleurs d'un SVG sont fixes
         resultat = {}
         for nom, dyn in cs.dynamiques.items():
             if nom not in cibles:

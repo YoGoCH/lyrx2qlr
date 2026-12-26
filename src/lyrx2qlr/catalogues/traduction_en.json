@@ -30,6 +30,7 @@
     "Installer la police, ou ajouter une substitution dans catalogues/polices.json.": "Install the font, or add a substitution in catalogues/polices.json.",
     "Libellé de légende « {0} » du symbole unique non repris : QGIS affiche le nom de la couche.": "Legend label “{0}” of the single symbol not carried over: QGIS shows the layer name.",
     "Couche de symbole « {0} » sans équivalent QGIS.": "Symbol layer “{0}” has no QGIS equivalent.",
+    "Caractère n° {0} de la police « {1} » remplacé par un dessin de même forme (police propre à ArcGIS, absente de QGIS).": "Character no. {0} of the font “{1}” replaced by a drawing of the same shape (ArcGIS-specific font, missing in QGIS).",
     "Caractère n° {0} de la police « {1} » remplacé par la forme « {2} » (police propre à ArcGIS, absente de QGIS).": "Character no. {0} of the font “{1}” replaced by the shape “{2}” (ArcGIS-specific font, missing in QGIS).",
     "Table de remplacement : catalogues/polices.json.": "Replacement table: catalogues/polices.json.",
     "Symbole « autres valeurs » des classes : QGIS n'a pas d'équivalent pour les valeurs hors classes.": "“All other values” symbol of the classes: QGIS has no equivalent for values outside the classes.",

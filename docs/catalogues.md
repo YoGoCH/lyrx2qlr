@@ -170,7 +170,10 @@ Dans `polices.json`, rubrique `substitutions` :
   (croix : dessinée par le contour). Pour `creux` et `trait`, `epaisseur` est l'épaisseur du trait
   du glyphe, en fraction de la taille de la police ;
 - `angle` (facultatif) : rotation ajoutée quand la forme QGIS n'a pas la même orientation que le
-  glyphe (hexagone : 30°).
+  glyphe (hexagone : 30°) ;
+- `dessin` : à la place de `forme`, quand QGIS n'a pas la forme. Contours dessinés à la main dans un
+  carré de -50 à 50 (y vers le haut), remplis en pair-impair ; `facteur_taille` est alors le côté du
+  carré. QGIS reçoit un SVG intégré.
 
 Ne pas deviner ces valeurs : les mesurer. `outils/lot2/polices_esri.py` (dans QGIS, avec les
 polices installées par ArcGIS Pro) dessine le vrai glyphe sous le remplacement et donne leur

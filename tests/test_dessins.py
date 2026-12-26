@@ -308,3 +308,19 @@ def test_remplacement_d_un_caractere_garde_niveau_et_taille_calculee(catalogue):
     assert set(calculees) == {"size", "fillColor", "outlineColor"}
     expression = next(o.get("value") for o in calculees["size"].iter("Option") if o.get("name") == "expression")
     assert "0.661" in expression  # la forme est plus petite que le caractère
+
+
+def test_caractere_remplace_par_un_dessin(catalogue):
+    """Losange allongé : QGIS n'a pas cette forme, le catalogue en donne le dessin."""
+    lettre = _caractere(fontFamilyName="ESRI Default Marker", characterIndex=88, size=40, rotation=20)
+    resultat = api.convertir(_fichier(lettre), "p.lyrx", catalogue)
+    options = _options(resultat.donnees, "SvgMarker")
+    assert float(options["size"]) / {"MM": 25.4 / 72, "Point": 1}[options["size_unit"]] == pytest.approx(40 * 0.701, abs=0.01)
+    assert float(options["angle"]) % 360 == 340
+    assert any("un dessin de même forme" in e.message for e in resultat.rapport.entrees)
+
+
+def test_dessin_de_police_verifie(catalogue):
+    casse = {**catalogue.d, "polices": {**catalogue.d["polices"], "substitutions": [
+        {"police": "P", "caractere": 1, "facteur_taille": 1, "dessin": [[[0, 0], ["a", 1]]]}]}}
+    assert any("« dessin » illisible" in e for e in type(catalogue)(casse).verifier())

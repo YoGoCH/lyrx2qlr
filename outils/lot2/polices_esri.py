@@ -138,10 +138,10 @@ def main() -> int:
         p.drawImage(0, 0, teinte)
         p.end()
         peintre.drawImage(x, y + 20, case)
-        lignes.append(f"| {s['police']} | {s['caractere']} | {s['forme']} | {s.get('rendu', 'plein')} | "
+        lignes.append(f"| {s['police']} | {s['caractere']} | {s.get('forme', 'dessin')} | {s.get('rendu', 'plein')} | "
                       f"{recouvrement:.0%} | {rapport_taille:.2f} |")
         mesures.append({"caractere": s["caractere"], "recouvrement": round(recouvrement, 3), "taille": round(rapport_taille, 3)})
-        print(f"{s['caractere']:4} {s['forme']:22} recouvrement {recouvrement:.0%}  taille {rapport_taille:.2f}", flush=True)
+        print(f"{s['caractere']:4} {s.get('forme', 'dessin'):22} recouvrement {recouvrement:.0%}  taille {rapport_taille:.2f}", flush=True)
     # les cases suivent l'ordre du tableau polices.md (Qt n'écrit pas de texte lisible une fois les polices ESRI chargées)
     peintre.end()
     feuille.save(str(sortie / "polices.png"), "PNG")
