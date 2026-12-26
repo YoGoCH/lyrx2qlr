@@ -342,8 +342,16 @@ def _origine(chemin: Path, index: dict) -> str:
     return index.get(rel, rel.split("/")[0])
 
 
-def analyser(locaux: list[str], sens: str = "lyrx") -> int:
-    """sens « lyrx » : .lyrx → .qlr → .lyrx ; sens « qgis » : .qml/.qlr → .lyrx → .qlr."""
+def en_reserve(origine: str) -> bool:
+    """Environ un fichier sur cinq est mis en réserve : on ne le regarde pas pendant qu'on améliore le
+    modèle, il sert à vérifier que le progrès vaut aussi pour des fichiers jamais vus. Le tri se fait
+    par provenance entière (un dépôt GitHub, un producteur), car ses fichiers se ressemblent."""
+    return hashlib.sha256(f"reserve:{origine}".encode()).digest()[0] < 51  # 51 / 256 = 20 %
+
+
+def analyser(locaux: list[str], sens: str = "lyrx", jeu: str = "tout") -> int:
+    """sens « lyrx » : .lyrx → .qlr → .lyrx ; sens « qgis » : .qml/.qlr → .lyrx → .qlr.
+    jeu « travail » : sans la réserve ; « reserve » : elle seule ; « tout » : les deux."""
     cat = Catalogue.charger()
     # Pour l'aller-retour, comme dans les tests : sans remplacement des polices ESRI (voulu et annoncé).
     cat_exact = Catalogue({**cat.d, "polices": {**cat.d["polices"], "substitutions": []}})
@@ -371,6 +379,8 @@ def analyser(locaux: list[str], sens: str = "lyrx") -> int:
         vus.add(empreinte)
         nom = chemin.relative_to(FICHIERS).as_posix() if FICHIERS in chemin.parents else f"local/{chemin.name}"
         fiche = {"fichier": nom, "origine": _origine(chemin, index)}
+        if jeu != "tout" and en_reserve(fiche["origine"]) != (jeu == "reserve"):
+            continue
         try:
             if sens == "lyrx":
                 cim = json.loads(donnees.decode("utf-8-sig"), parse_constant=lambda _: None)
@@ -420,14 +430,15 @@ def analyser(locaux: list[str], sens: str = "lyrx") -> int:
             m["fichiers"].add(nom)
             m["fois"] += e.nombre
         resultats.append(fiche)
-    return _ecrire(resultats, messages, types_total, types_fichiers, connus, sens)
+    return _ecrire(resultats, messages, types_total, types_fichiers, connus, sens, jeu)
 
 
-def _ecrire(resultats, messages, types_total, types_fichiers, connus, sens="lyrx") -> int:
+def _ecrire(resultats, messages, types_total, types_fichiers, connus, sens="lyrx", jeu="tout") -> int:
     nom_format = ".lyrx" if sens == "lyrx" else "QGIS (.qml / .qlr)"
     parcours = ".lyrx → .qlr → .lyrx" if sens == "lyrx" else "QGIS → .lyrx → .qlr"
     sortie = RACINE / "sorties" / "corpus"
     sortie.mkdir(parents=True, exist_ok=True)
+    suffixe = sens if jeu == "tout" else f"{sens}_{jeu}"
     ok = [r for r in resultats if r["etat"] == "ok"]
     erreurs = [r for r in resultats if r["etat"] == "erreur interne"]
     illisibles = [r for r in resultats if r["etat"].startswith("illisible")]
@@ -476,12 +487,12 @@ def _ecrire(resultats, messages, types_total, types_fichiers, connus, sens="lyrx
     lignes += ["", "## Écarts connus et annoncés", "", "| Fichiers | Raison |", "|---|---|"]
     for raison, n in Counter(x for r in ok for x in r["ecarts_connus"]).most_common():
         lignes.append(f"| {n} | {raison} |")
-    (sortie / f"rapport_{sens}.md").write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    (sortie / f"rapport_{suffixe}.md").write_text("\n".join(lignes) + "\n", encoding="utf-8")
     pour_json = [{**m, "fichiers": sorted(m["fichiers"])} for m in tries]
-    (sortie / f"resultats_{sens}.json").write_text(json.dumps({"fichiers": resultats, "messages": pour_json},
+    (sortie / f"resultats_{suffixe}.json").write_text(json.dumps({"fichiers": resultats, "messages": pour_json},
                                                       ensure_ascii=False, indent=1), encoding="utf-8")
     print("\n".join(lignes[2:6]))
-    print(f"→ {sortie / f'rapport_{sens}.md'}")
+    print(f"→ {sortie / f'rapport_{suffixe}.md'}")
     return 0
 
 
@@ -555,6 +566,8 @@ def main() -> int:
     an.add_argument("--local", nargs="*", default=[], help="dossiers locaux à ajouter")
     an.add_argument("--sens", choices=("lyrx", "qgis"), default="lyrx",
                     help="lyrx : .lyrx → .qlr → .lyrx ; qgis : .qml/.qlr → .lyrx → .qlr")
+    an.add_argument("--jeu", choices=("tout", "travail", "reserve"), default="tout",
+                    help="travail : sans les fichiers en réserve ; reserve : eux seuls (docs/corpus.md)")
     s.add_parser("paires")
     s.add_parser("nettoyer", help="repasse le nettoyage des secrets sur le corpus déjà téléchargé")
     ch = s.add_parser("chercher")
@@ -570,7 +583,7 @@ def main() -> int:
         n = sum(nettoyer(f) for f in sorted(FICHIERS.rglob("*")) if f.is_file())
         print(f"{n} fichier(s) nettoyé(s)")
         return 0
-    return analyser(args.local, args.sens)
+    return analyser(args.local, args.sens, args.jeu)
 
 
 if __name__ == "__main__":
