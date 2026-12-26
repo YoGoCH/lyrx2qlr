@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 from . import chemins, dynamiques, sources
 from .catalogue import Catalogue
-from .marqueurs_lyrx import LecteurMarqueurs
+from .marqueurs_lyrx import LecteurMarqueurs, sens_direct
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, vide_en_aucun)
 from .proprietes import Convertisseur, est_trivial, lire_lyrx
@@ -297,6 +297,7 @@ class LecteurLyrx:
         return symbole
 
     def lire_couche_symbole(self, sl: dict, ou: str) -> Optional[CoucheSymbole]:
+        sl = sens_direct(sl)
         entree = self.cat.couche_par_lyrx(sl)
         if entree is None:
             self.rapport.perte(ou, f"Couche de symbole « {sl.get('type')} » non convertie.",

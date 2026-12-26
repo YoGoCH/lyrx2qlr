@@ -26,6 +26,14 @@ _CLES_LUES = {"markerGraphics", "size", "rotation", "offsetX", "offsetY", "ancho
               "respectFrame", "scaleSymbolsProportionally", "markerPlacement", "effects", "clippingPath"}
 
 
+def sens_direct(sl: dict) -> dict:
+    """Couche dont l'angle est en sens horaire (« rotateClockwise ») → la même en sens antihoraire, comme les autres."""
+    angle = sl.get("rotation")
+    if not sl.get("rotateClockwise") or not isinstance(angle, (int, float, type(None))):
+        return sl
+    return {**{k: v for k, v in sl.items() if k != "rotateClockwise"}, "rotation": -(angle or 0) % 360}
+
+
 class _Repere:
     """Passage des positions internes d'un marqueur (en points, depuis le centre du cadre) au décalage neutre."""
 
@@ -78,6 +86,7 @@ class LecteurMarqueurs:
         return couches
 
     def _lire(self, sl: dict, ou: str, profondeur: int) -> list[CoucheSymbole]:
+        sl = sens_direct(sl)
         if profondeur > MAX_PROFONDEUR:
             self.rapport.perte(ou, "Marqueurs placés les uns dans les autres trop profondément : le plus profond n'est pas converti.")
             return []

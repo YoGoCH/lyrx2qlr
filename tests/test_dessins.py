@@ -279,6 +279,15 @@ def test_decalage_d_un_marqueur_tourne(catalogue, marqueur, classe):
         assert (relu["offsetX"], relu.get("offsetY", 0), relu["rotation"]) == pytest.approx((10, 0, 90), abs=0.01)
 
 
+def test_angle_en_sens_horaire(catalogue):
+    """« rotateClockwise » : l'angle d'ArcGIS se lit alors en sens horaire, y compris dans un marqueur."""
+    for marqueur in (_caractere(rotation=20, rotateClockwise=True), _marqueur(_graphique(PETIT, _aplat()), rotation=20, rotateClockwise=True),
+                     _marqueur(_graphique(CARRE, _aplat()), rotation=20, rotateClockwise=True),
+                     _marqueur(_porteur(0, 0, _caractere(rotation=20, rotateClockwise=True)))):
+        couches, rapport = _lire(marqueur, catalogue=catalogue)
+        assert couches[0].props["angle"] % 360 == 340 and _messages(rapport, "info") == []
+
+
 def test_remplacement_d_un_caractere_garde_niveau_et_taille_calculee(catalogue):
     """Un caractère remplacé par une forme perdait son niveau de dessin et ses propriétés calculées, sans rien dire."""
     aplat = {**_aplat(), "primitiveName": "f"}
