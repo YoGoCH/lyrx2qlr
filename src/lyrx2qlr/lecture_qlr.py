@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
 from . import dynamiques, sources, svg as dessin_svg, syntaxe, xml_sur
-from .bibliotheque_svg import TAILLE_MAX, Resolveur, est_distant, nom_court
+from .bibliotheque_svg import TAILLE_MAX, Resolveur, est_distant, est_reseau, nom_court
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
                      Source, Symbole, regler_niveaux, rotation_depuis_qgis, vide_en_aucun)
@@ -25,10 +25,28 @@ _PAS_TEMOIN = 24  # pas maximal (pt) du semis qui remplace un motif SVG manquant
 _NOTES_PERDUES = ("texte du SVG", "image du SVG", "motif de remplissage du SVG", "découpe, masque ou filtre",
                   "contenu étranger")
 _CONSEIL_SVG = "Mettre le fichier .svg à côté du .qml (ou le déposer avec lui dans la page) et refaire la conversion."
+_CONSEIL_SVG_REFUSE = ("Dans QGIS, choisir pour ce symbole un fichier .svg simple enregistré sur le poste (ou un marqueur "
+                       "simple), puis refaire la conversion.")
+
+# Effets de dessin de QGIS (ombre, halo…) : aucun n'est converti
+_EFFETS = {"dropShadow": "ombre portée", "innerShadow": "ombre intérieure", "outerGlow": "halo extérieur",
+           "innerGlow": "halo intérieur", "blur": "flou", "color": "retouche des couleurs",
+           "transform": "transformation", "drawSource": "opacité ou mode de fusion du symbole"}
+# Réglages qui ne changent rien au dessin ; « null » : seuls ces réglages comptent
+_EFFETS_NULS = {"drawSource": {"opacity": 1, "blend_mode": 0},
+                "color": {"brightness": 0, "contrast": 0, "saturation": 1, "grayscale_mode": 0, "colorize": 0,
+                          "opacity": 1, "blend_mode": 0},
+                "transform": {"reflect_x": 0, "reflect_y": 0, "rotation": 0, "scale_x": 1, "scale_y": 1,
+                              "shear_x": 0, "shear_y": 0, "translate_x": 0, "translate_y": 0}}
+_CONSEIL_EFFET = "Si l'effet compte, le refaire à la main dans ArcGIS Pro."
 
 
 class _SvgAbsent(Exception):
     """Le symbole SVG ne peut pas être dessiné ; le message dit pourquoi (suite de « Symbole SVG « X » »)."""
+
+    @property
+    def conseil(self) -> str:
+        return _CONSEIL_SVG if str(self) == "introuvable" else _CONSEIL_SVG_REFUSE
 
 
 def _visible(couleur: Optional[list]) -> bool:
@@ -55,6 +73,36 @@ def proprietes_couche_xml(couche: ET.Element) -> dict[str, str]:
     for p in couche.findall("prop"):
         props.setdefault(p.get("k"), p.get("v", ""))
     return props
+
+
+def effets_actifs(element: ET.Element) -> list[str]:
+    """Noms des effets de dessin actifs et visibles d'une couche de symbole (ou d'un rendu) QGIS."""
+    noms = []
+    for pile in element.findall("effect"):
+        if pile.get("enabled", "1") == "0":
+            continue
+        for effet in pile.findall("effect") if pile.get("type") == "effectStack" else [pile]:
+            type_, props = effet.get("type", ""), proprietes_couche_xml(effet)
+            if props.get("enabled", "1") != "0" and not _effet_nul(type_, props):
+                nom = _EFFETS.get(type_, "autre effet")
+                if nom not in noms:
+                    noms.append(nom)
+    return noms
+
+
+def _effet_nul(type_: str, props: dict) -> bool:
+    def vaut(cle: str, attendu: float) -> bool:
+        try:
+            return float(props.get(cle, attendu)) == attendu
+        except ValueError:
+            return False
+
+    if type_ not in ("transform", "drawSource") and "opacity" in props and vaut("opacity", 0):
+        return True  # effet ajouté mais transparent (une source transparente, elle, cache le symbole)
+    if type_ == "blur":
+        return "blur_level" in props and vaut("blur_level", 0)
+    nuls = _EFFETS_NULS.get(type_)
+    return nuls is not None and all(vaut(cle, v) for cle, v in nuls.items())
 
 
 class LecteurQlr:
@@ -182,6 +230,8 @@ class LecteurQlr:
         rendu.rotation_expression, rendu.rotation_type = rotation_depuis_qgis(retenue)
 
     def _lire_rendu(self, r: ET.Element, ou: str) -> Optional[Rendu]:
+        for effet in effets_actifs(r):
+            self.rapport.perte(ou, f"Effet QGIS non converti sur toute la couche : {effet}.", _CONSEIL_EFFET)
         t = r.get("type")
         pivot = self.cat.rendu_par("qgis", t)
         symboles = {s.get("name"): s for s in r.findall("symbols/symbol")}
@@ -462,6 +512,8 @@ class LecteurQlr:
             classe = couche.get("class", "")
             props = self._noms_actuels(classe, proprietes_couche_xml(couche))
             actif = couche.get("enabled", "1") != "0"
+            for effet in effets_actifs(couche) if actif else []:
+                self.rapport.perte(ou_c, f"Effet QGIS non converti sur cette couche de symbole : {effet}.", _CONSEIL_EFFET)
             bruts = dynamiques.proprietes_qgis(couche)
             bruts.pop("angle", None)  # converti en rotation selon un champ (voir _lire_rotation)
             consommees: set[str] = set()
@@ -483,6 +535,9 @@ class LecteurQlr:
                 self._dynamiques_restantes(bruts, consommees, ou_c)
                 continue
             if classe in ("SvgMarker", "SVGFill"):
+                if classe == "SvgMarker" and "size" not in bruts and self._nombre_svg(props.get("size"), 6) <= 0:
+                    self.rapport.info(ou_c, "Marqueur SVG de taille nulle : QGIS ne le dessine pas, la couche n'est pas reprise.")
+                    continue
                 if classe == "SvgMarker":
                     cs, facteur = self._marqueur_svg(couche, props, ou_c)
                     nouvelles = [cs]
@@ -531,8 +586,8 @@ class LecteurQlr:
             dessin, facteur, _ = self._dessiner_svg(props.get("name", ""), fond, trait, largeur / taille if taille else 0, ou)
         except _SvgAbsent as e:
             self.rapport.perte(ou, f"Symbole SVG « {self._nom_svg(props.get('name', ''))} » {e} : "
-                                   "remplacé par un cercle de même taille et de même couleur.", _CONSEIL_SVG)
-            temoin = {"forme": "circle", "taille": taille, "couleur": fond}
+                                   "remplacé par un cercle de même taille et de même couleur.", e.conseil)
+            temoin = {"forme": "circle", "taille": taille, "couleur": fond, "extremite": "rond", "jointure": "rond"}
             if largeur > 0:
                 temoin.update(couleur_contour=trait, largeur_contour=largeur)
             if not _visible(fond) and not (largeur > 0 and _visible(trait)):  # un témoin doit se voir
@@ -572,11 +627,12 @@ class LecteurQlr:
                                       "remplissage SVG) : même dessin, la position du motif peut différer.")
             except _SvgAbsent as e:
                 self.rapport.perte(ou, f"Symbole SVG « {self._nom_svg(nom)} » {e} : remplacé par un semis de points de "
-                                       "même couleur.", _CONSEIL_SVG)
+                                       "même couleur.", e.conseil)
                 diametre = round(min(max(largeur_carreau / 8, 1.5), 4), 6)
                 pas_x = pas_y = min(pas_x, _PAS_TEMOIN)  # au pas du motif, un grand carreau ne laisserait rien voir
                 cs = CoucheSymbole(type="marqueur_simple", props={
                     "forme": "circle", "taille": diametre, "angle": 0,
+                    "extremite": "rond", "jointure": "rond",
                     "couleur": fond if _visible(fond) else [80, 80, 80, 255]})
             cs.placement = Placement(type="grille_surface", props={
                 "pas_x": pas_x, "pas_y": pas_y, "angle": angle, "decoupage": "decouper"})
@@ -633,7 +689,7 @@ class LecteurQlr:
         if nom not in self._svg_trouves:
             try:
                 self._svg_trouves[nom] = self.svg(nom) if self.svg else None
-            except (OSError, ValueError):
+            except Exception:  # résolveur fourni par l'appelant : une panne ne doit pas arrêter la conversion
                 self._svg_trouves[nom] = None
         return self._svg_trouves[nom]
 
@@ -647,8 +703,10 @@ class LecteurQlr:
                 contenu = base64.b64decode(nom[len("base64:"):])
             except ValueError as e:
                 raise _SvgAbsent("illisible ou refusé (SVG illisible)") from e
+        elif est_reseau(nom):  # le chemin n'est jamais ouvert : seul le nom du fichier est cherché
+            contenu = self._chercher_svg(nom_court(nom))
         elif est_distant(nom):
-            raise _SvgAbsent("désigné par une adresse web ou un chemin réseau (jamais ouvert)")
+            raise _SvgAbsent("désigné par une adresse web (jamais ouverte)")
         elif nom:
             contenu = self._chercher_svg(nom)
         if contenu is None:

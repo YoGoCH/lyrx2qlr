@@ -18,12 +18,24 @@ from typing import Callable, Iterable, Optional
 Resolveur = Callable[[str], Optional[bytes]]
 
 TAILLE_MAX = 1_000_000  # octets d'un SVG
+_INTROUVABLE = re.compile(r"Symbole SVG « (.*?) » introuvable")  # message de lecture_qlr
 
 
 def est_distant(nom: str) -> bool:
     """Adresse (« http:// », « file:// », « data: ») ou chemin réseau : jamais ouvert."""
     texte = nom.strip().replace("\\", "/")
     return "://" in texte or texte.startswith("//") or texte.lower().startswith("data:")
+
+
+def est_reseau(nom: str) -> bool:
+    """Chemin réseau (« \\\\serveur\\partage\\… »). Le chemin n'est jamais ouvert ni transmis à un résolveur."""
+    texte = nom.strip().replace("\\", "/")
+    return texte.startswith("//") and "://" not in texte
+
+
+def noms_manquants(rapport) -> list[str]:
+    """Noms des SVG qu'un rapport de conversion dit introuvables (la page les redemande)."""
+    return sorted({m.group(1) for m in (_INTROUVABLE.match(e.message) for e in rapport.entrees) if m})
 
 
 def nom_court(nom: str) -> str:

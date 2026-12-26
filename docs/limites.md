@@ -73,13 +73,16 @@ entités fusionnées.
   dossier donné (`--svg`) ou déposé dans la page ; sinon un témoin le remplace et la perte est annoncée.
   Perdus : texte, image, motif, découpe, masque et filtre d'un SVG ; un dégradé devient sa couleur et sa
   transparence moyennes ; les tirets d'un trait deviennent un trait continu. Jamais ouverts : adresses web
-  et chemins réseau. Repris : extrémités et coins des traits, formes qui se recoupent.
+  et chemins réseau ; pour un chemin réseau ou absolu, seul le nom du fichier est cherché dans les dossiers
+  et fichiers donnés. Repris : extrémités et coins des traits, formes qui se recoupent.
   Dessinés un peu autrement, et annoncés : un dessin qui dépasse du cadre du SVG (QGIS le coupe), un trait
   étiré plus dans un sens que dans l'autre, un SVG imbriqué dans un autre. Un SVG de plus de 20 000 points
   est remplacé par un cercle.
 - **Taille d'un symbole SVG définie par les données** : l'épaisseur du contour reste fixe, comme dans QGIS.
   Exception annoncée : si une partie seulement des traits a une épaisseur fixe, tous grandissent avec le
   symbole, car ArcGIS n'a qu'un réglage par marqueur.
+- Effets de dessin de QGIS (ombre, halo, flou, retouche des couleurs, transformation) : non convertis,
+  annoncés en perte.
 - Couches de symbole QGIS sans équivalent : dégradés, flèches, marqueurs aléatoires, remplissage par forme, interpolation… La liste complète est dans
   [couverture_qgis.md](couverture_qgis.md).
 - Un trait déplacé par l'effet « Déplacer » d'ArcGIS : QGIS ne sait pas déplacer un trait seul,

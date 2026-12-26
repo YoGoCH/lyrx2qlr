@@ -3,17 +3,15 @@
 Rien ne quitte le poste : les fichiers sont lus et convertis dans l'onglet du navigateur.
 """
 import json
-import re
 import sys
 
 sys.path.insert(0, "/coeur")
 
 from lyrx2qlr import __version__, api  # noqa: E402
-from lyrx2qlr.bibliotheque_svg import en_memoire  # noqa: E402
+from lyrx2qlr.bibliotheque_svg import en_memoire, noms_manquants  # noqa: E402
 from lyrx2qlr.catalogue import Catalogue  # noqa: E402
 
 _CATALOGUE = Catalogue.charger()
-_SVG_MANQUANT = re.compile(r"Symbole SVG « (.*?) » introuvable")
 
 
 def version() -> str:
@@ -46,7 +44,7 @@ def convertir(fichiers, garder_source=True, langue="fr"):
             "pertes": r.rapport.compter("perte"),
             "avertissements": r.rapport.compter("avertissement"),
             "texte": r.rapport.en_texte(),
-            "svg_manquants": sorted({m.group(1) for m in (_SVG_MANQUANT.match(e.message) for e in r.rapport.entrees) if m}),
+            "svg_manquants": noms_manquants(r.rapport),
             "entrees": r.rapport.entrees_en("fr"),
             "entrees_en": r.rapport.entrees_en("en"),
         })

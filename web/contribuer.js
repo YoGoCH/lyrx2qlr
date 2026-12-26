@@ -52,6 +52,7 @@
       "apercu-commentaire": "Commentaire — retiré : {liste}",
       "apercu-conversion": "Notre conversion de {entree}, jointe au colis avec son rapport : {resume}",
       "apercu-conversion-echec": "Notre conversion de {entree} a échoué ({erreur}) : le rapport est joint.",
+      "apercu-svg": "Les fichiers .svg ne sont pas envoyés. Symboles absents du colis : {noms}.",
       "apercu-taille": "Colis de {taille} en tout.",
       "contrib-accord": "J'accepte d'envoyer ces fichiers nettoyés à lyrx2qlr, pour l'usage choisi ci-dessus. Je peux en demander la suppression.",
       "contrib-envoyer": "Envoyer",
@@ -125,6 +126,7 @@
       "apercu-commentaire": "Comment — removed: {liste}",
       "apercu-conversion": "Our conversion of {entree}, added to the package with its report: {resume}",
       "apercu-conversion-echec": "Our conversion of {entree} failed ({erreur}): the report is included.",
+      "apercu-svg": "The .svg files are not sent. Symbols missing from the package: {noms}.",
       "apercu-taille": "Package of {taille} in total.",
       "contrib-accord": "I agree to send these cleaned files to lyrx2qlr, for the use chosen above. I can ask for them to be deleted.",
       "contrib-envoyer": "Send",
@@ -347,7 +349,8 @@
     }
     const c = a.conversion;
     $("apercu-conversion").textContent = [
-      c ? (c.reussi ? I.t("apercu-conversion", { entree: c.entree, resume: c.resume }) : I.t("apercu-conversion-echec", { entree: c.entree, erreur: c.erreur })) : "",
+      c ? (c.reussi ? I.t("apercu-conversion", { entree: c.entree, resume: c.pertes || c.avertissements ? I.t("resume", { p: c.pertes, a: c.avertissements, i: c.infos }) : I.t("complet") }) : I.t("apercu-conversion-echec", { entree: c.entree, erreur: c.erreur })) : "",
+      c && c.svg_manquants && c.svg_manquants.length ? I.t("apercu-svg", { noms: c.svg_manquants.join(", ") }) : "",
       I.t("apercu-taille", { taille: tailleLue(a.taille) }),
     ].filter(Boolean).join(" ");
     $("apercu-contribution").hidden = false;
