@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
-from .bibliotheque_svg import Resolveur
+from .bibliotheque_svg import Resolveur, a_la_suite, dans_les_dossiers
 from .catalogue import Catalogue, catalogue_defaut
 from .ecriture_lyrx import EcrivainLyrx
 from .ecriture_qlr import EcrivainQlr
@@ -95,8 +95,11 @@ def convertir(donnees: bytes, nom_fichier: str, catalogue: Optional[Catalogue] =
 def convertir_fichier(chemin: str | Path, dossier_sortie: Optional[str | Path] = None,
                       catalogue: Optional[Catalogue] = None, garder_source: bool = True,
                       svg: Optional[Resolveur] = None) -> Resultat:
-    """Convertit un fichier sur le disque ; écrit le résultat à côté (ou dans dossier_sortie)."""
+    """Convertit un fichier sur le disque ; écrit le résultat à côté (ou dans dossier_sortie).
+
+    Un symbole SVG est d'abord cherché à côté du fichier converti, puis par « svg »."""
     chemin = Path(chemin)
+    svg = a_la_suite(dans_les_dossiers([chemin.parent]), svg)
     resultat = convertir(chemin.read_bytes(), chemin.name, catalogue, garder_source, svg)
     if resultat.reussi:
         dossier = Path(dossier_sortie) if dossier_sortie else chemin.parent
