@@ -574,7 +574,8 @@ class LecteurQlr:
                                        "même couleur.", _CONSEIL_SVG)
                 diametre = round(min(max(largeur_carreau / 8, 1.5), 4), 6)
                 cs = CoucheSymbole(type="marqueur_simple", props={
-                    "forme": "circle", "taille": diametre, "couleur": fond if _visible(fond) else [80, 80, 80, 255]})
+                    "forme": "circle", "taille": diametre, "angle": 0,
+                    "couleur": fond if _visible(fond) else [80, 80, 80, 255]})
             cs.placement = Placement(type="grille_surface", props={
                 "pas_x": largeur_carreau, "pas_y": pas_y, "angle": angle, "decoupage": "decouper"})
             couches.append(cs)
