@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import chaleur, dessins, dynamiques, groupes, raster, services, sources
+from . import chaleur, dessins, dynamiques, groupes, raster, regles_xml, services, sources
 from .catalogue import DOSSIER_MODELES, Catalogue
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole, rotation_vers_qgis
 from .proprietes import Convertisseur, ProprietesXml, ecrire_qgis, largeur_image
@@ -151,6 +151,9 @@ class EcrivainQlr:
         if rendu.type == "aucun":
             return r  # « Aucun symbole » : rien n'est dessiné, les étiquettes restent
         symboles = ET.Element("symbols")
+        if rendu.a_des_echelles():
+            r.set("type", "RuleRenderer")
+            return regles_xml.ecrire(self, r, rendu, symboles, geometrie, ou)
         if rendu.type == "unique":
             classe = rendu.classes[0] if rendu.classes else Classe(rendu.symbole_defaut)
             if classe.etiquette:

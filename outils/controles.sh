@@ -2,6 +2,7 @@
 # Tous les contrôles automatiques en parallèle, résumés en quelques lignes (moins d'une minute).
 #   bash outils/controles.sh [GRAINE]      depuis Git Bash ; GRAINE de la boucle d'entraînement (défaut : le jour)
 # Détails dans sorties/controles/. Le corpus n'est analysé que s'il est sur le poste. Code de sortie 1 au moindre défaut.
+# Dans une copie de travail : LYRX2QLR_CORPUS=C:/chemin/du/depot/corpus bash outils/controles.sh
 cd "$(dirname "$0")/.." || exit 1
 S=sorties/controles; mkdir -p "$S"; rm -f "$S"/*.txt
 P="powershell -NoProfile -File outils/py.ps1"
@@ -9,7 +10,7 @@ GRAINE="${1:-$(date +%j%H)}"
 for t in tests/test_*.py; do $P -m pytest -q "$t" </dev/null >"$S/$(basename "$t" .py).txt" 2>&1 & done
 $P outils/verifier_depot.py </dev/null >"$S/depot.txt" 2>&1 &
 $P outils/entrainement/boucle.py --cas 200 --graine "$GRAINE" </dev/null >"$S/boucle.txt" 2>&1 &
-if [ -d corpus/fichiers ]; then
+if [ -d "${LYRX2QLR_CORPUS:-corpus}/fichiers" ]; then
   for s in lyrx qgis; do for j in travail reserve; do
     $P outils/entrainement/corpus.py analyser --sens $s --jeu $j </dev/null >"$S/corpus_${s}_$j.txt" 2>&1 &
   done; done

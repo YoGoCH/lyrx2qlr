@@ -12,8 +12,9 @@ Unités neutres :
 """
 from __future__ import annotations
 
+import copy
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Optional
 
 
@@ -33,6 +34,8 @@ class Dynamique:
     - transformation : None (l'expression donne directement la valeur) ou l'assistant de QGIS :
       {"sorte": "taille", "methode", "exposant", "val_min", "val_max", "min", "max", "nul"} (tailles en points)
       ou {"sorte": "rampe", "val_min", "val_max", "arrets": [[position, couleur], …], "discret", "nul"} ;
+      ou {"sorte": "couleur_arcgis"} / {"sorte": "couleur_qgis"} : l'expression donne une couleur en texte, comme
+      l'écrit ArcGIS (« #RRVVBB », « rgb(…) », « cmyk(…) ») ou QGIS (« R,V,B,A », « #RRVVBB ») ;
     - unite : sans transformation, unité QGIS de la longueur donnée par l'expression (« MM », « Point »…).
     """
     expression: str
@@ -61,6 +64,9 @@ class Symbole:
     genre: str  # surface, ligne, point
     couches: list[CoucheSymbole] = field(default_factory=list)
     opacite: float = 1.0
+    # Échelles propres au symbole (symbole d'une classe seulement), comme celles d'une couche.
+    echelle_min: Optional[float] = None
+    echelle_max: Optional[float] = None
 
 
 @dataclass
@@ -72,6 +78,29 @@ class Classe:
     min: Optional[float] = None
     max: Optional[float] = None
     visible: bool = True
+    # Autres symboles de la classe, chacun à ses échelles (ArcGIS : « autres symboles » ; QGIS : une règle chacun).
+    variantes: list[Symbole] = field(default_factory=list)
+
+
+def plages_sans_recouvrement(symboles: list[Symbole]) -> list[Symbole]:
+    """Symboles d'une même classe, chacun à ses échelles, sans recouvrement et du plus zoomé au plus dézoomé.
+
+    Là où deux plages se recouvrent, ArcGIS Pro dessine celui qui s'arrête le plus tôt en dézoomant ; un symbole
+    sans aucune limite ne sert que là où aucun autre ne convient (vérifié par le dessin, ArcGIS Pro 3.7)."""
+    infini = float("inf")
+    if len(symboles) < 2:
+        return symboles
+    bornes = sorted({0.0, infini} | {float(b) for s in symboles for b in (s.echelle_min, s.echelle_max) if b})
+    limites = sorted((s for s in symboles if s.echelle_min or s.echelle_max), key=lambda s: s.echelle_min or infini)
+    libres = [s for s in symboles if not (s.echelle_min or s.echelle_max)]
+    sortie: list[list] = []
+    for bas, haut in zip(bornes, bornes[1:]):
+        s = next((s for s in limites if (s.echelle_max or 0) <= bas and haut <= (s.echelle_min or infini)), libres[0] if libres else None)
+        if s is not None and sortie and sortie[-1][2] is s and sortie[-1][1] == bas:
+            sortie[-1][1] = haut
+        elif s is not None:
+            sortie.append([bas, haut, s])
+    return [replace(copy.deepcopy(s), echelle_max=bas or None, echelle_min=haut if haut < infini else None) for bas, haut, s in sortie]
 
 
 @dataclass
@@ -104,7 +133,11 @@ class Rendu:
 
     def symboles(self) -> list["Symbole"]:
         """Les symboles du rendu (classes, puis « autres valeurs »), sans les absents."""
-        return [s for s in [k.symbole for k in self.classes] + [self.symbole_defaut] if s is not None]
+        return [s for s in [x for k in self.classes for x in [k.symbole] + k.variantes] + [self.symbole_defaut] if s is not None]
+
+    def a_des_echelles(self) -> bool:
+        """Vrai si un symbole du rendu a ses propres échelles (QGIS : seul un ensemble de règles le permet)."""
+        return any(s.echelle_min or s.echelle_max for s in self.symboles())
 
 
 _ARITHMETIQUE = re.compile(r"\s*90\s*-\s*(?:\((?P<p>.*)\)|(?P<s>[^()+\-]+?))\s*")
@@ -173,7 +206,7 @@ def vide_en_aucun(rendu: Optional[Rendu]) -> Optional[Rendu]:
     (sinon il le deviendrait à la relecture, ArcGIS et QGIS ne gardant pas un symbole vide)."""
     if rendu is not None and rendu.type == "unique" and len(rendu.classes) == 1 and rendu.symbole_defaut is None:
         s = rendu.classes[0].symbole
-        if s is not None and not s.couches:
+        if s is not None and not s.couches and not rendu.classes[0].variantes:
             return Rendu("aucun")
     return rendu
 

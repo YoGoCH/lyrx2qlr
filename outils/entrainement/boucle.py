@@ -24,6 +24,7 @@ import random
 import re
 import shutil
 import sys
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 
@@ -292,18 +293,33 @@ def ecart_image(a, b):
     return diff / (((l - 2) // 2) * ((h - 2) // 2))
 
 
-def image(symbole):
-    """Dessine le symbole sur une géométrie type avec une marge (pas l'aperçu de QGIS, qui rogne les bords)."""
+def pixels_en_points(qlr: bytes) -> bytes:
+    """Le même .qlr, tailles en pixels écrites en points (1 px = 0,75 pt à 96 points par pouce)."""
+    racine = ET.fromstring(qlr)
+    for bloc in racine.iter("Option"):
+        options = {o.get("name"): o for o in bloc.findall("Option")}
+        for nom, unite in options.items():
+            valeur = options.get(re.sub("_unit$", "", nom or ""))
+            if unite.get("value") == "Pixel" and valeur is not None and valeur is not unite:
+                unite.set("value", "Point")
+                valeur.set("value", re.sub(r"-?\d+(\.\d+)?", lambda n: str(float(n[0]) * 0.75), valeur.get("value")))
+    return ET.tostring(racine)
+
+
+def image(symbole, finesse: int = 1):
+    """Dessine le symbole sur une géométrie type avec une marge (pas l'aperçu de QGIS, qui rogne les bords).
+
+    « finesse » : même dessin avec autant de fois plus de pixels, pour écarter les arrondis au pixel de QGIS."""
     from qgis.core import QgsFillSymbol, QgsLineSymbol, QgsRenderContext
     from qgis.PyQt.QtCore import QPointF
     from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPolygonF
-    t = TAILLE_ECHANTILLON
+    t = TAILLE_ECHANTILLON * finesse
     img = QImage(t, t, QImage.Format_ARGB32)
     img.fill(QColor("white"))
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
     ctx = QgsRenderContext.fromQPainter(p)
-    ctx.setScaleFactor(96 / 25.4)  # 96 points par pouce, comme l'aperçu de QGIS
+    ctx.setScaleFactor(finesse * 96 / 25.4)  # 96 points par pouce, comme l'aperçu de QGIS
     symbole = symbole.clone()
     symbole.startRender(ctx)
     m = t * 0.2
@@ -356,8 +372,13 @@ def comparer(cat, nom: str, original: bytes, ext: str, dossier: Path, id_cas: st
     for i, (a, b) in enumerate(zip(sa, sb)):
         ia, ib = image(a), image(b)
         e = ecart_image(ia, ib)
+        classes = "+".join(c.layerType() for c in a.symbolLayers())
+        if e > SEUIL_PIXELS and "PointPatternFill" in classes:
+            # QGIS arrondit le pas d'une grille au pixel entier : dessiner huit fois plus fin, réduire, garder le même seuil.
+            from qgis.PyQt.QtCore import Qt
+            fins = [symboles_de_qlr(pixels_en_points(q))[i] for q in (qlr_avant, qlr_apres)]
+            e = ecart_image(*(image(s, 8).scaled(ia.size(), transformMode=Qt.SmoothTransformation) for s in fins))
         if e > SEUIL_PIXELS:
-            classes = "+".join(c.layerType() for c in a.symbolLayers())
             fiche["ecarts_image"].append({"symbole": i, "ecart": round(e, 3), "classes": classes})
             from qgis.PyQt.QtGui import QColor, QImage, QPainter
             planche = QImage(TAILLE_ECHANTILLON * 2 + 10, TAILLE_ECHANTILLON, QImage.Format_ARGB32)

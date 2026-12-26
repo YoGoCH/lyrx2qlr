@@ -46,5 +46,13 @@
      "cim_geometrie": {"paths": [[[-2, -2], [2, 2]], [[-2, 2], [2, -2]]]}},
     {"qgis": "line", "signature": {"genre": "chemin", "sommets": 1}, "cim_symbole": "CIMLineSymbol",
      "cim_geometrie": {"paths": [[[0, -2], [0, 2]]]}}
-  ]
+  ],
+  "ellipses_qgis": {
+    "_doc": "Formes d'un « EllipseMarker » de QGIS : forme du marqueur simple quand la largeur égale la hauteur, et sommets (part de la largeur et de la hauteur, y vers le bas) sinon.",
+    "circle": {"simple": "circle"},
+    "rectangle": {"simple": "square", "sommets": [[0, 0], [1, 0], [1, 1], [0, 1]]},
+    "square": {"simple": "square", "sommets": [[0, 0], [1, 0], [1, 1], [0, 1]]},
+    "diamond": {"simple": "diamond", "sommets": [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]]},
+    "triangle": {"simple": "triangle", "sommets": [[0.5, 0], [1, 1], [0, 1]]}
+  }
 }

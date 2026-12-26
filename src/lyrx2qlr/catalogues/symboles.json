@@ -212,20 +212,23 @@
       "Propriétés « définies par les données » (QGIS) ⇄ propriétés de symbole reliées à une expression Arcade (ArcGIS Pro, « primitiveOverrides »).",
       "Par type de couche du modèle neutre : propriété neutre → « qgis » (nom de la propriété définie par les données dans QGIS), « lyrx » (nom de la propriété dans ArcGIS) et « lyrx_objet » (chemin, depuis la couche CIM, de l'objet qui porte la propriété ; vide = la couche elle-même).",
       "« echelles_taille_qgis » : type d'échelle (« scaleType ») de l'assistant de taille de QGIS → méthode et exposant (null = exposant lu dans le fichier).",
-      "Seules les longueurs et les couleurs sont converties ; une couleur doit venir d'une rampe de couleurs (l'assistant de QGIS)."
+      "« lyrx_aussi » : autres façons d'ArcGIS de relier la même propriété (lues, jamais écrites).",
+      "« couleur_arcgis_en_qgis » : expression QGIS qui lit une couleur écrite en texte pour ArcGIS ({v} = la valeur). Texte vide : noir, comme ArcGIS.",
+      "Seules les longueurs et les couleurs sont converties."
     ],
+    "couleur_arcgis_en_qgis": "CASE WHEN {v} ILIKE 'rgb%' THEN color_rgba(to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 0)), to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 1)), to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 2)), round(255 * coalesce(to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 3)), 1))) WHEN {v} ILIKE 'cmyk%' THEN color_cmyk(to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 0)), to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 1)), to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 2)), to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 3))) WHEN {v} ILIKE 'hsl%' THEN color_hsl(to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 0)), to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 1)), to_real(array_get(string_to_array(regexp_replace({v}, '[^0-9.,]', '')), 2))) WHEN length({v}) = 9 AND left({v}, 1) = '#' THEN '#' || right({v}, 2) || substr({v}, 2, 6) WHEN trim(coalesce({v}, '')) = '' THEN '0,0,0,255' ELSE {v} END",
     "couches": {
       "remplissage_uni": {"couleur": {"qgis": "fillColor", "lyrx": "Color"}},
       "trait_uni": {"couleur": {"qgis": "outlineColor", "lyrx": "Color"}, "largeur": {"qgis": "outlineWidth", "lyrx": "Width"}},
       "marqueur_simple": {
         "taille": {"qgis": "size", "lyrx": "Size"},
-        "couleur": {"qgis": "fillColor", "lyrx": "Color", "lyrx_objet": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidFill]"},
+        "couleur": {"qgis": "fillColor", "lyrx": "Color", "lyrx_objet": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidFill]", "lyrx_aussi": [{"lyrx": "FillColor", "lyrx_objet": "markerGraphics[0]"}]},
         "couleur_contour": {"qgis": "outlineColor", "lyrx": "Color", "lyrx_objet": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke]"},
         "largeur_contour": {"qgis": "outlineWidth", "lyrx": "Width", "lyrx_objet": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke]"}
       },
       "marqueur_police": {
         "taille": {"qgis": "size", "lyrx": "Size"},
-        "couleur": {"qgis": "fillColor", "lyrx": "Color", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidFill]"},
+        "couleur": {"qgis": "fillColor", "lyrx": "Color", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidFill]", "lyrx_aussi": [{"lyrx": "FillColor"}]},
         "couleur_contour": {"qgis": "outlineColor", "lyrx": "Color", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidStroke]"},
         "largeur_contour": {"qgis": "outlineWidth", "lyrx": "Width", "lyrx_objet": "symbol.symbolLayers[type=CIMSolidStroke]"}
       },

@@ -28,6 +28,7 @@ import ast
 import datetime
 import hashlib
 import json
+import os
 import re
 import sys
 import time
@@ -59,7 +60,7 @@ ECARTS_CONNUS = [
      "libellé de légende d'un symbole unique : QGIS n'en a pas (info)"),
     (r"props\.expression : .*\+.* avant, .*\|\|.* après",
      "concaténation VBScript « + » réécrite « || » (même résultat)"),
-    (r"symbole(?:_defaut)?\.opacite : [\d.]+ avant, 1\.0 après",
+    (r"(?:symbole(?:_defaut)?|variantes\[\d+\])\.opacite : [\d.]+ avant, 1\.0 après",
      "opacité d'un symbole entier : pas d'équivalent ArcGIS, reportée sur ses couleurs (info)"),
     (r"\.props\.\w*couleur\w* : \[(\d+), (\d+), (\d+), \d+\] avant, \[\1, \2, \3, \d+\] après",
      "transparence d'une couleur : opacité du symbole QGIS reportée sur ses couleurs (info)"),
@@ -71,7 +72,7 @@ ECARTS_CONNUS = [
      "casse « titre » ou « majuscule initiale » sans équivalent ArcGIS (avertissement)"),
     (r"\.geometrie : '\w+' avant, '\w+' après",
      "géométrie déclarée contredite par les symboles ; ArcGIS la déduit des symboles (avertissement)"),
-    (r"\.symbole : None avant, \{'genre': '\w+', 'couches': \[\], 'opacite': 1\.0\} après",
+    (r"\.symbole : None avant, \{'genre': '\w+', 'couches': \[\], 'opacite': 1\.0",
      "classe sans symbole : QGIS en exige un, un symbole invisible est écrit (même dessin)"),
     (r"etiquettes\[\d+\]\.props\.placement : absent avant",
      "placement d'étiquettes illisible faute de type de géométrie"),
@@ -115,7 +116,8 @@ def _equivalent(ecart: str) -> bool:
     return norme(m.group(1)) == norme(m.group(2))
 
 
-CORPUS = RACINE / "corpus"
+# LYRX2QLR_CORPUS : autre dossier corpus (une copie de travail lit celui du dépôt principal).
+CORPUS = Path(os.environ.get("LYRX2QLR_CORPUS") or RACINE / "corpus")
 SOURCES = CORPUS / "sources.json"
 FICHIERS = CORPUS / "fichiers"
 EXTENSIONS = (".lyrx", ".qml", ".qlr", ".aprx", ".stylx", ".mapx")

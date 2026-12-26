@@ -4,7 +4,9 @@
 Ce qui est converti (catalogue symboles.json, « proprietes_dynamiques ») :
 - une longueur (taille, épaisseur) donnée par un champ ou une expression, ou par l'assistant de taille
   de QGIS (échelle linéaire, surface, Flannery, exponentielle) ;
-- une couleur donnée par l'assistant de rampe de couleurs de QGIS.
+- une couleur donnée par l'assistant de rampe de couleurs de QGIS ;
+- une couleur écrite en texte dans un champ ou donnée par une expression. Les deux logiciels ne lisent pas les
+  mêmes écritures (« rgb(…) », « cmyk(…) » pour ArcGIS, « R,V,B,A » pour QGIS) : l'expression produite les traduit.
 
 Dans ArcGIS, l'expression Arcade écrite commence par une ligne de commentaire « // lyrx2qlr {…} » qui garde
 les réglages de l'assistant : la relecture retrouve ainsi exactement l'assistant de QGIS.
@@ -105,7 +107,8 @@ def depuis_qgis(conv: Convertisseur, brut: dict, type_prop: str, unite: Optional
         if facteur is None:
             raise NonConvertible("taille en unités de carte")
         if not tr:
-            return Dynamique(expression=expression, unite=unite or "MM")
+            autre = _autre_unite(conv, expression, unite)
+            return autre or Dynamique(expression=expression, unite=unite or "MM")
         if t not in ("0", "1"):
             raise NonConvertible("assistant de QGIS inconnu")
         try:
@@ -127,6 +130,11 @@ def depuis_qgis(conv: Convertisseur, brut: dict, type_prop: str, unite: Optional
             raise NonConvertible("assistant de taille illisible") from e
         return Dynamique(expression=expression, transformation=transformation)
     if type_prop == "couleur":
+        if not tr:
+            m = re.fullmatch(_modele_couleur(conv), expression, re.S)
+            if m:
+                return Dynamique(expression=m.group("v"), transformation={"sorte": "couleur_arcgis"})
+            return Dynamique(expression=expression, transformation={"sorte": "couleur_qgis"})
         if t != "2":
             raise NonConvertible("couleur sans rampe de couleurs")
         rampe = d.get("colorramp") or {}
@@ -150,6 +158,30 @@ def depuis_qgis(conv: Convertisseur, brut: dict, type_prop: str, unite: Optional
             raise NonConvertible("rampe de couleurs illisible") from e
         return Dynamique(expression=expression, transformation=transformation)
     raise NonConvertible("type de propriété non pris en charge")
+
+
+def _autre_unite(conv: Convertisseur, expression: str, unite: Optional[str]) -> Optional[Dynamique]:
+    """« (valeur) * facteur », écrit par vers_qgis pour une longueur d'une autre unité → la valeur et son unité."""
+    m = re.fullmatch(r"\((.*)\) \* ([\d.]+)", expression)
+    if m is None or unite != conv.cat.unites["qgis_sortie"]:
+        return None
+    niveau = 0
+    for c in m.group(1):  # « (a) + (b) * 2 » n'est pas de cette forme
+        niveau += {"(": 1, ")": -1}.get(c, 0)
+        if niveau < 0:
+            return None
+    vers_points = conv.cat.unites["vers_points"]
+    for nom, facteur in vers_points.items():
+        if facteur and nom != unite and _n(facteur / vers_points[unite]) == m.group(2):
+            return Dynamique(expression=m.group(1), unite=nom)
+    return None
+
+
+def _modele_couleur(conv: Convertisseur) -> str:
+    """Motif de l'expression QGIS écrite pour une couleur d'ArcGIS en texte (catalogue symboles.json)."""
+    modele = conv.cat.d["symboles"]["proprietes_dynamiques"]["couleur_arcgis_en_qgis"]
+    debut, *suite = modele.split("{v}")
+    return re.escape(debut) + "(?P<v>.+?)" + "(?P=v)".join([re.escape(suite[0])] + [re.escape(x) for x in suite[1:]])
 
 
 # -- QGIS : écriture -------------------------------------------------------------------------------
@@ -182,6 +214,11 @@ def vers_qgis(conv: Convertisseur, couche: ET.Element, nom_qgis: str, dyn: Dynam
     m = re.fullmatch(r'"((?:[^"]|"")+)"', dyn.expression.strip())
     tr = dyn.transformation
     expression = dyn.expression
+    if tr and tr["sorte"].startswith("couleur_"):
+        if tr["sorte"] == "couleur_arcgis":
+            modele = conv.cat.d["symboles"]["proprietes_dynamiques"]["couleur_arcgis_en_qgis"]
+            expression, m = modele.replace("{v}", expression), None
+        tr = None
     sortie = conv.cat.unites["qgis_sortie"]
     par_point = 1 / conv.cat.unites["vers_points"][sortie]
     if type_prop == "longueur" and tr is None:
@@ -252,7 +289,19 @@ def vers_arcade(conv: Convertisseur, dyn: Dynamique, type_prop: str, statique: A
         facteur = conv.cat.unites["vers_points"].get(dyn.unite or "Point") or 1
         corps = entree if facteur == 1 else f"({entree}) * {_n(facteur)}"
         return ENTETE + json.dumps({"unite": dyn.unite or "Point"}, ensure_ascii=False) + "\n" + corps
+    if tr["sorte"] == "couleur_arcgis":
+        return entree
     lignes = [ENTETE + json.dumps(tr, ensure_ascii=False), f"var v = {entree};"]
+    if tr["sorte"] == "couleur_qgis":  # texte de QGIS : « R,V,B », « R,V,B,A », « #AARRVVBB » ou un nom
+        lignes += [
+            f'if (IsEmpty(v)) {{ return {_rgba(statique or [0, 0, 0, 255])}; }}',
+            'var c = Split(v, ",");',
+            'var a = 1;',
+            'if (Count(c) > 3) { a = Number(c[3]) / 255; }',
+            'if (Count(c) > 2) { return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }',
+            'if (Left(v, 1) == "#" && Count(v) == 9) { return "#" + Right(v, 6) + Mid(v, 1, 2); }',
+            "return v;"]
+        return "\n".join(lignes)
     etendue = tr["val_max"] - tr["val_min"]
     t = f"(Min(Max(v, {_n(tr['val_min'])}), {_n(tr['val_max'])}) {_moins(tr['val_min'])}) / {_n(etendue)}"
     if tr["sorte"] == "taille":
@@ -297,18 +346,20 @@ def depuis_arcade(conv: Convertisseur, texte: str, type_prop: str, ou: str) -> D
         except ValueError:
             reglages = None
         lignes = lignes[1:]
-    if isinstance(reglages, dict) and reglages.get("sorte") in ("taille", "rampe"):
+    if isinstance(reglages, dict) and reglages.get("sorte") in ("taille", "rampe", "couleur_qgis"):
         m = next((re.fullmatch(r"\s*var v = (.*);\s*", x) for x in lignes if x.strip().startswith("var v =")), None)
         if m is None:
             raise NonConvertible("expression modifiée depuis sa conversion")
         if (reglages["sorte"] == "taille") != (type_prop == "longueur"):
             raise NonConvertible("réglages d'une autre sorte de propriété")
         return Dynamique(expression=_qgis(conv, m.group(1), ou), transformation=reglages)
-    if type_prop != "longueur":
-        raise NonConvertible("couleur calculée par une expression Arcade quelconque")
-    corps = " ".join(lignes).strip()
+    corps = " ".join(x for x in lignes if not x.strip().startswith("//")).strip()
     if re.search(r"\b(var|return|if|for)\b|;", corps):
         raise NonConvertible("expression Arcade de plusieurs instructions")
+    if type_prop == "couleur":
+        return Dynamique(expression=_qgis(conv, corps, ou), transformation={"sorte": "couleur_arcgis"})
+    if type_prop != "longueur":
+        raise NonConvertible("type de propriété non pris en charge")
     unite = reglages.get("unite") if isinstance(reglages, dict) else None
     facteur = conv.cat.unites["vers_points"].get(unite) if unite else None
     if facteur and facteur != 1:

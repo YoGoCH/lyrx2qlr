@@ -9,6 +9,7 @@ import pytest
 
 from conftest import RACINE
 from lyrx2qlr import api
+from lyrx2qlr.rapport import Rapport
 
 sys.path.insert(0, str(RACINE / "outils" / "entrainement"))
 
@@ -77,13 +78,17 @@ def test_regles_quelconques_deviennent_une_expression(catalogue):
     doc = api.lire(_qml(regles, _aplat("0") + _aplat("1") + _aplat("2")), "essai.qml", catalogue)
     rendu = doc.couches[0].rendu
     assert rendu.type == "categories"
-    assert [k.etiquette for k in rendu.classes] == ["Conduite / Connue", "Conduite / Inconnue", "Abandon"]
-    assert rendu.expression.startswith("CASE WHEN \"modele\" = 'AL_7000' AND \"largeur\" > 0 THEN")
+    # QGIS dessine toutes les règles qui conviennent : « Abandon » se superpose aux conduites.
+    noms = [k.etiquette for k in rendu.classes]
+    assert {"Conduite / Connue", "Conduite / Inconnue", "Abandon", "Conduite / Connue + Abandon"} <= set(noms)
+    # « Sans date » est décochée : rien n'est dessiné, et « ELSE » non plus (comportement de QGIS).
+    assert [k.visible for k in rendu.classes if k.etiquette == "Sans date"] == [False]
+    assert "WHEN \"modele\" = 'AL_7000' AND \"largeur\" > 0 THEN 'Conduite / Connue'" in rendu.expression
     assert rendu.etiquette_defaut == "Autre" and rendu.symbole_defaut is not None
     lyrx = json.loads(api.ecrire(doc, ".lyrx", catalogue))
     r = lyrx["layerDefinitions"][0]["renderer"]
     arcade = r["valueExpressionInfo"]["expression"]
-    assert arcade.startswith('When($feature.modele == "AL_7000" && $feature.largeur > 0, "Conduite / Connue"')
+    assert '$feature.modele == "AL_7000" && $feature.largeur > 0, "Conduite / Connue"' in arcade
     assert 'Includes(["aba", "hs"], $feature.etat) && Find("vanne", $feature.nom) > -1' in arcade
     relu = api.lire(api.ecrire(doc, ".lyrx", catalogue), "x.lyrx", catalogue).couches[0].rendu
     assert relu.expression == rendu.expression  # aller-retour exact
@@ -222,5 +227,67 @@ def test_regles_parent_qui_dessine_avec_niveaux_de_symboles(catalogue):
   <rule key="a2" filter="&quot;tunnel&quot; = 1" symbol="2" label="Tunnel"/>
 </rule></rules>"""
     rendu = api.lire(_qml(regles, _aplat("0") + _aplat("1") + _aplat("2")), "essai.qml", catalogue).couches[0].rendu
-    assert rendu.niveaux and len(rendu.classes) == 3
+    assert rendu.niveaux and [k.etiquette for k in rendu.classes] == ["Route / Pont + Route / Tunnel", "Route / Pont", "Route / Tunnel", "Route"]
     assert rendu.classes[0].symbole.couches[0] is not rendu.classes[1].symbole.couches[0]
+
+
+# --- règles superposées et échelles propres --------------------------------------------------------
+_TROIS = _aplat("0", "255,0,0,255") + _aplat("1", "0,255,0,255") + _aplat("2", "0,0,255,255")
+
+
+def _rendu_regles(catalogue, corps: str):
+    r = Rapport()
+    source = _qml(f'type="RuleRenderer"><rules key="r">{corps}</rules>', _TROIS)
+    return api.lire(source, "essai.qml", catalogue, r), r
+
+
+def test_regles_exclusives_sans_avertissement(catalogue):
+    doc, r = _rendu_regles(catalogue, """<rule filter="v &lt; 10" symbol="0" label="petit"/>
+<rule filter="v &gt;= 10 AND v &lt; 20" symbol="1" label="moyen"/><rule filter="NOT (v &lt; 20)" symbol="2" label="grand"/>""")
+    assert [k.etiquette for k in doc.couches[0].rendu.classes] == ["petit", "moyen", "grand"]
+    assert not [e for e in r.entrees if e.niveau != "info"]
+
+
+def test_regles_qui_se_recouvrent_empilent_leurs_symboles(catalogue):
+    doc, r = _rendu_regles(catalogue, """<rule filter="a = 1" symbol="0" label="A"/><rule filter="b = 1" symbol="1" label="B"/>""")
+    classes = {k.etiquette: k for k in doc.couches[0].rendu.classes}
+    assert set(classes) == {"A + B", "A", "B"}
+    assert [c.props["couleur"][:3] for c in classes["A + B"].symbole.couches] == [[255, 0, 0], [0, 255, 0]]  # B au-dessus
+    assert doc.couches[0].rendu.expression.startswith('CASE WHEN "a" = 1 AND "b" = 1 THEN \'A + B\'')
+    assert not [e for e in r.entrees if e.niveau != "info"]
+
+
+def test_trop_de_recouvrements_restent_annonces(catalogue):
+    doc, r = _rendu_regles(catalogue, "".join(f'<rule filter="c{i} = 1" symbol="0" label="R{i}"/>' for i in range(12)))
+    assert len(doc.couches[0].rendu.classes) == 12
+    assert any(e.niveau == "avertissement" and "que le symbole de la première" in e.message for e in r.entrees)
+
+
+def test_echelles_propres_aux_regles_aller_retour(catalogue):
+    doc, r = _rendu_regles(catalogue, """<rule filter="a = 1" symbol="0" label="A" scalemaxdenom="2000"/>
+<rule filter="a = 1" symbol="1" label="A" scalemindenom="2000" scalemaxdenom="9000"/><rule filter="a = 2" symbol="2" label="B"/>""")
+    lyrx = api.ecrire(doc, ".lyrx", catalogue)
+    k = json.loads(lyrx)["layerDefinitions"][0]["renderer"]["groups"][0]["classes"][0]
+    assert k["symbol"]["minScale"] == 2000 and "maxScale" not in k["symbol"]
+    assert [(s["minScale"], s["maxScale"]) for s in k["alternateSymbols"]] == [(9000, 2000)]
+    qlr = api.ecrire(api.lire(lyrx, "x.lyrx", catalogue), ".qlr", catalogue)
+    assert qlr.count(b"<rule ") == 3 and b'scalemindenom="2000"' in qlr
+    assert api.lire(qlr, "x.qlr", catalogue).couches[0].rendu == doc.couches[0].rendu
+    assert not [e for e in r.entrees if e.niveau != "info"]
+
+
+def test_regle_hors_echelle_ou_decochee_retient_l_entite_devant_else(catalogue):
+    """Vérifié dans QGIS 3.44 : « ELSE » ne dessine pas une entité retenue par une règle décochée ou hors échelle."""
+    from lyrx2qlr.regles import Regle, dessinees
+    a = Regle(filtre=("bin", "=", ("champ", "a"), ("num", "1")), symbole=0, haut=1000)
+    sinon = Regle(sinon=True, symbole=1)
+    vrais = frozenset([a.cle()])
+    assert dessinees([a, sinon], vrais, 500) == [a] and dessinees([a, sinon], vrais, 5000) == []
+    a.active = False
+    assert dessinees([a, sinon], vrais, 500) == [] and dessinees([a, sinon], frozenset(), 500) == [sinon]
+
+
+def test_plages_qui_se_recouvrent_comme_arcgis():
+    from lyrx2qlr.modele import Symbole, plages_sans_recouvrement
+    loin, pres = Symbole("point", opacite=0.5, echelle_min=5000, echelle_max=1700), Symbole("point", echelle_min=3000, echelle_max=1200)
+    assert [(s.echelle_max, s.echelle_min, s.opacite) for s in plages_sans_recouvrement([loin, pres])] == [(1200, 3000, 1.0), (3000, 5000, 0.5)]
