@@ -37,6 +37,7 @@ Les unités neutres sont :
 | `polices.json` | Polices de symboles ESRI et leur remplacement dans QGIS |
 | `unites.json` | Unités de longueur et leur facteur vers le point |
 | `couleurs.json` | Modèles de couleur ArcGIS (RGB, HSV, CMYK, Lab…) |
+| `couleurs_svg.json` | Couleurs nommées des fichiers SVG (`red`, `darkorange`…) |
 | `sources.json` | Types de sources de données (shapefile, géodatabase fichier, GeoPackage, base d'entreprise) |
 | `expressions.json` | Règles de traduction des expressions (Arcade, VBScript, Python, SQL ↔ QGIS) |
 | `formats.json` | Versions de fichiers lues et écrites |
@@ -113,6 +114,7 @@ Champs facultatifs utiles :
 | `qgis_decalage_tourne` | décalage d'un marqueur : QGIS le tourne avec le marqueur, ArcGIS non ; donne le nom du décalage en y et de l'angle |
 | `qgis_composante`, `qgis_facteur` | une partie d'une option QGIS à plusieurs nombres (`offset` = « x,y ») et un facteur (−1 pour les y, comptés vers le bas dans QGIS) |
 | `qgis_couleurs` | (dessin) options QGIS qui reçoivent la couleur du `fond` et du `trait` quand elle est la même dans tout le dessin : elle se règle alors dans QGIS |
+| `qgis_epaisseur` | (dessin) option QGIS qui reçoit l'épaisseur des traits quand elle ne dépend pas de la taille du marqueur |
 | `sens` | `"vers_lyrx"` : lue dans QGIS et écrite dans ArcGIS seulement ; vers QGIS, un avertissement (`avertissement_qgis`) remplace l'écriture |
 | `qgis_facteur_selon_genre` | facteur supplémentaire selon le genre du symbole (`{"surface": -1}` : le décalage d'un contour de surface change de sens) |
 | `qgis_signe_selon_angle` | signe du décalage QGIS selon l'angle (hachures) : valeurs pour les axes 0, 90, 180, 270, puis pour chaque quadrant |

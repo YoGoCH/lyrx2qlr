@@ -71,8 +71,15 @@ entités fusionnées.
 - Symboles SVG de QGIS : marqueurs et remplissages sont dessinés dans ArcGIS Pro (marqueur vectoriel,
   en grille pour un remplissage). Le fichier .svg doit être intégré, à côté du fichier converti, dans un
   dossier donné (`--svg`) ou déposé dans la page ; sinon un témoin le remplace et la perte est annoncée.
-  Perdus : texte, image, motif, découpe, masque et filtre d'un SVG ; un dégradé devient sa couleur moyenne ;
-  les tirets d'un trait deviennent un trait continu. Jamais ouverts : adresses web et chemins réseau.
+  Perdus : texte, image, motif, découpe, masque et filtre d'un SVG ; un dégradé devient sa couleur et sa
+  transparence moyennes ; les tirets d'un trait deviennent un trait continu. Jamais ouverts : adresses web
+  et chemins réseau. Repris : extrémités et coins des traits, formes qui se recoupent.
+  Dessinés un peu autrement, et annoncés : un dessin qui dépasse du cadre du SVG (QGIS le coupe), un trait
+  étiré plus dans un sens que dans l'autre, un SVG imbriqué dans un autre. Un SVG de plus de 20 000 points
+  est remplacé par un cercle.
+- **Taille d'un symbole SVG définie par les données** : l'épaisseur du contour reste fixe, comme dans QGIS.
+  Exception annoncée : si une partie seulement des traits a une épaisseur fixe, tous grandissent avec le
+  symbole, car ArcGIS n'a qu'un réglage par marqueur.
 - Couches de symbole QGIS sans équivalent : dégradés, flèches, marqueurs aléatoires, remplissage par forme, interpolation… La liste complète est dans
   [couverture_qgis.md](couverture_qgis.md).
 - Un trait déplacé par l'effet « Déplacer » d'ArcGIS : QGIS ne sait pas déplacer un trait seul,
@@ -176,9 +183,11 @@ requêtes de page, couches raster, couches de groupe avec effets.
   QGIS connaît exactement devient un marqueur simple ; toute autre devient un marqueur SVG intégré au
   fichier, avec toutes ses couleurs et son point d'ancrage. Les caractères placés dans un marqueur
   deviennent des marqueurs de police. Restent en perte annoncée : effets géométriques, halo, textes de
-  plusieurs caractères, découpe du contenu, couleur calculée d'un dessin. Un marqueur illisible, ou
+  plusieurs caractères, découpe du contenu, couleur calculée d'un dessin, et pour un élément placé dans le
+  marqueur : angle et étirement de son symbole, décalage de son texte. Un marqueur illisible, ou
   au-delà de 200 000 points par fichier, est remplacé par un cercle de même taille.
 - **Caractères de police** : QGIS les centre un peu autrement qu'ArcGIS (quelques points d'écart).
+  L'étirement en largeur d'un caractère n'est pas repris ; le rapport le dit.
 - **Taille d'une image** : ArcGIS règle la hauteur, QGIS la largeur. La conversion lit les proportions dans
   l'image (PNG, GIF, BMP, JPEG intégrés). Pour une image d'un autre format ou restée dans un fichier à
   part, les proportions sont inconnues : elle est traitée comme carrée et le rapport le dit.
