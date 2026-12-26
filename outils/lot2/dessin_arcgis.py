@@ -27,6 +27,7 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RACINE / "src"))
 from lyrx2qlr import api  # noqa: E402
+from lyrx2qlr.bibliotheque_svg import dans_les_dossiers  # noqa: E402
 from lyrx2qlr.catalogue import Catalogue  # noqa: E402
 from lyrx2qlr.rapport import Rapport  # noqa: E402
 
@@ -52,7 +53,9 @@ def plan_corpus(donnees: Path, nom: str) -> dict | None:
 
 def convertir(qlr: Path, donnees: Path, cible: Path, cat: Catalogue, plan: dict | None = None) -> str:
     rapport = Rapport(fichier=qlr.name)
-    doc = api.lire(qlr.read_bytes(), qlr.name, cat, rapport)
+    # Symboles SVG nommés : à côté du fichier, puis dans la bibliothèque du QGIS du poste
+    symboles = dans_les_dossiers([qlr.parent, *Path(r"C:\Program Files").glob("QGIS 3*/apps/qgis*/svg")])
+    doc = api.lire(qlr.read_bytes(), qlr.name, cat, rapport, symboles)
     tables = {c["numero"]: c["table"] for c in plan["couches"]} if plan else {}
     for i, c in enumerate(doc.couches):
         c.source.dossier = str(donnees)
