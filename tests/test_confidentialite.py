@@ -141,3 +141,20 @@ def test_expressions_intactes():
     for texte in (r'{"motif": "\bvbNewLine\b|\bvbCrLf\b", "remplace": "\n"}',
                   '<rule filter="regexp_match(&quot;NOM&quot;, \'\\d+\\s\')"/>'):
         assert nettoyer(texte) == (texte, {})
+
+
+@pytest.mark.parametrize("texte, attendu", [
+    ('{"user": "anna", "password": "a\\"b", "nom": "x"}', '{"user": "utilisateur-anonyme", "password": "RETIRE", "nom": "x"}'),
+    ('host=h1 user="anna" password="abc def" key="id"',
+     'host=serveur-anonyme user="utilisateur-anonyme" password="RETIRE" key="id"'),
+    ("username=anna&amp;authcfg=ab12cd3&amp;url=https://tuiles.exemple.ch/{z}?key=k1&amp;x=2",
+     "username=utilisateur-anonyme&amp;authcfg=RETIRE&amp;url=https://tuiles.exemple.ch/{z}?key=RETIRE&amp;x=2"),
+    ("url=http://10.1.2.3:8080/wms", "url=http://serveur-anonyme:8080/wms"),
+    ("url=https://carto-interne/wms", "url=https://serveur-anonyme/wms"),
+    ("url=https://sig.commune.local/wms", "url=https://serveur-anonyme/wms"),
+    ("key='objectid' url=https://www.exemple.ch/wms", "key='objectid' url=https://www.exemple.ch/wms"),
+])
+def test_services_et_connexions(texte, attendu):
+    propre, _ = nettoyer(texte)
+    assert propre == attendu
+    assert reste_sensible(propre) == []

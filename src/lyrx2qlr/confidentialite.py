@@ -25,19 +25,29 @@ REMPLACEMENTS = {ACCES: "RETIRE", UTILISATEUR: "utilisateur-anonyme", SERVEUR: "
                  BASE: "base-anonyme"}
 
 _CLES = {
-    ACCES: r"ENCRYPTED_PASSWORD(?:_UTF8)?|PASSWORD|PASSWD|PWD|TOKEN|ACCESS_TOKEN|API_?KEY|SECRET",
+    ACCES: r"ENCRYPTED_PASSWORD(?:_UTF8)?|PASSWORD|PASSWD|PWD|TOKEN|ACCESS_TOKEN|API_?KEY|SECRET|AUTHCFG",
     UTILISATEUR: r"USER|USERNAME|UID",
     SERVEUR: r"SERVER|INSTANCE|HOST|HOSTADDR|DB_CONNECTION_PROPERTIES",
     BASE: r"DBNAME|DATABASE",
 }
 # Valeur entre apostrophes ou guillemets (bruts ou écrits en XML), ou nue jusqu'au séparateur suivant
-_VALEUR = r"""(?P<val>'(?:[^'\\]|\\.)*'|&apos;.*?&apos;|&quot;.*?&quot;|\\"(?:[^"\\]|\\[^"])*\\"|[^;&\s"'<>,]*)"""
+_VALEUR = r"""(?P<val>'(?:[^'\\]|\\.)*'|&apos;.*?&apos;|&quot;.*?&quot;|\\"(?:[^"\\]|\\[^"])*\\"|"[^"<>=\r\n]*"|[^;&\s"'<>,]*)"""
 # D'abord la forme ArcGIS (clés en majuscules, valeur jusqu'au « ; », espaces permis :
 # « DATABASE=Database Connections\x.sde »), puis la forme QGIS (valeur entre apostrophes, ou nue
 # jusqu'à l'espace suivant), quelle que soit la casse.
 _ARCGIS = r"(?P<val>[^;&\"<>\r\n]*)"
 _CLE_VALEUR = [(nom, True, re.compile(rf"(?<![\w.])(?P<cle>{cles})=" + _ARCGIS)) for nom, cles in _CLES.items()]
 _CLE_VALEUR += [(nom, False, re.compile(rf"(?<![\w.])(?P<cle>{cles})\s*=\s*{_VALEUR}", re.I)) for nom, cles in _CLES.items()]
+
+# Propriétés des connexions dans un .lyrx : "user": "…", "password": "…"
+_JSON = [(ACCES, re.compile(r'(?P<debut>"(?:password|token|accessToken|apiKey|secret)"\s*:\s*")(?P<val>(?:[^"\\]|\\.)+)(?=")', re.I)),
+         (UTILISATEUR, re.compile(r'(?P<debut>"(?:user|userName)"\s*:\s*")(?P<val>(?:[^"\\]|\\.)+)(?=")', re.I))]
+# Clé d'accès dans une adresse web (« key= » seul est la clé primaire d'une source QGIS : la garder)
+_CLE_ADRESSE = re.compile(r"(?P<debut>(?:[?&]|&amp;|%26|%3F)(?:key|sig|signature|subscription-key|code|auth|pass)(?:=|%3D))"
+                          r"(?P<val>[^&;\s\"'<>%]+)", re.I)
+# Serveur interne dans une adresse web : nom sans point, adresse IP ou domaine privé (une adresse publique est gardée)
+_HOTE_INTERNE = re.compile(r"(?P<debut>\bhttps?://)(?P<nom>(?:\d{1,3}(?:\.\d{1,3}){3}|[\w-]+|[\w.-]+\.(?:local|lan|intra|intranet|internal|corp))"
+                           r"(?=[:/?\"'&<\s]))", re.I)
 
 _URL_IDENTIFIANTS = re.compile(r"(?P<debut>\b[a-z][a-z0-9+.-]*://)(?P<qui>[^/@\s\"'<>]+)@", re.I)
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
@@ -104,7 +114,24 @@ def nettoyer(texte: str) -> tuple[str, dict[str, int]]:
         compter(EMAIL)
         return "adresse-retiree"
 
+    def remplacer_valeur(nom: str):
+        def remplacer(m: re.Match) -> str:
+            if m.group("val").lower() not in _DEJA:
+                compter(nom)
+            return m.group("debut") + REMPLACEMENTS[nom]
+        return remplacer
+
+    def hote(m: re.Match) -> str:
+        if m.group("nom").lower() in _DEJA | {"localhost", "127.0.0.1"}:
+            return m.group(0)
+        compter(SERVEUR)
+        return m.group("debut") + REMPLACEMENTS[SERVEUR]
+
     texte = _URL_IDENTIFIANTS.sub(url, texte)
+    for nom, motif in _JSON:
+        texte = motif.sub(remplacer_valeur(nom), texte)
+    texte = _CLE_ADRESSE.sub(remplacer_valeur(ACCES), texte)
+    texte = _HOTE_INTERNE.sub(hote, texte)
     for nom, arcgis, motif in _CLE_VALEUR:
         texte = motif.sub(cle_valeur(nom, arcgis), texte)
     texte = _EMAIL.sub(email, texte)
