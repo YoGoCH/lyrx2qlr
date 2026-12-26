@@ -54,14 +54,13 @@ Tout ce qui n'est pas converti est **écrit dans le rapport** de chaque fichier,
 
 ## Non pris en charge
 
-**Méthodes de rendu ArcGIS** : symboles proportionnels, densité de points, carte de
-chaleur, diagrammes, dictionnaire, variables visuelles de taille, de couleur ou de transparence
+**Méthodes de rendu ArcGIS** : symboles proportionnels, densité de points, diagrammes, dictionnaire, variables visuelles de taille, de couleur ou de transparence
 selon un champ, rotation 3D ou au hasard, normalisation. La rotation selon un champ (axe Z) est
 convertie, voir « À savoir ».
 
 **Méthodes de rendu QGIS** : ensemble de règles dont un filtre n'est pas compris (géométrie
 `$area`, variables `@…`, tableaux, fonctions sans équivalent Arcade : seul le premier symbole est
-repris), carte de chaleur, déplacement et agrégation de points, polygones inversés, 2,5 D,
+repris), déplacement et agrégation de points, polygones inversés, 2,5 D,
 entités fusionnées.
 
 **Symboles** :
@@ -95,7 +94,10 @@ reprise), lignes de rappel et appels autres que la bulle ou le fond, échelles f
 règle d'étiquettes QGIS.
 
 **Couche** : jointures et relations de tables, filtres d'affichage, réduction d'entités,
-requêtes de page, couches raster, couches de groupe avec effets.
+requêtes de page, couches 3D, réseaux, services d'entités et services ArcGIS (« MapServer »).
+
+**Rasters** : ombrage, contours, champs de vecteurs, fonctions du service, étirements par égalisation
+ou spécification d'histogramme (remplacés par un étirement régulier), valeurs exclues, saturation.
 
 ## À savoir
 
@@ -164,8 +166,18 @@ requêtes de page, couches raster, couches de groupe avec effets.
   (avertissement). « Périmètre » devient « le long de la limite » (à vérifier).
 - **Hexagones venant d'ArcGIS** : QGIS ne connaît que l'hexagone pointe en haut. Un hexagone
   ArcGIS côté plat en haut est donc tourné de 30°.
-- **Fichiers sans couche vectorielle** (raster seul) : aucun fichier n'est produit, le rapport
-  l'explique.
+- **Rasters** : composition RVB, valeurs uniques, classes et étirement sur une rampe sont convertis
+  dans les deux sens. Un .lyrx ne dit pas le système de coordonnées de l'image : à donner dans QGIS si
+  elle n'est pas à sa place. Des classes ArcGIS sur un champ de la table (et non sur la valeur des
+  pixels) gardent couleurs et libellés, mais la valeur des pixels est à saisir. Sans statistiques dans
+  le fichier, l'étirement est calculé sur la partie visible.
+- **WMS, WMTS et tuiles** : l'adresse est reprise sans identifiant, clé ni jeton. QGIS ne reçoit que
+  les sous-couches visibles. Un WMTS venu d'ArcGIS sans jeu de tuiles est à choisir de nouveau dans QGIS.
+- **Cartes de chaleur** : rayon, champ de poids et couleurs sont repris ; la densité maximale fixée à la
+  main ne l'est pas. Loin des points, ArcGIS ne dessine rien, QGIS met la première couleur.
+- **Groupes de couches** : ordre, imbrication et visibilité sont gardés. QGIS n'a ni échelles ni (sans
+  effet) transparence de groupe : elles passent aux couches.
+- **Fichiers sans couche convertible** : aucun fichier n'est produit, le rapport l'explique.
 - **Grilles de points** : ArcGIS ne décale les lignes impaires que d'un demi-pas. Un autre
   décalage QGIS est remplacé par le demi-pas, avec un avertissement.
 - **Marqueurs le long d'une ligne** : les fins ArcGIS « WithHalfGap » et « WithFullGap »
