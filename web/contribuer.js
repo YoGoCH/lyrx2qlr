@@ -349,7 +349,7 @@
     }
     const c = a.conversion;
     $("apercu-conversion").textContent = [
-      c ? (c.reussi ? I.t("apercu-conversion", { entree: c.entree, resume: c.resume }) : I.t("apercu-conversion-echec", { entree: c.entree, erreur: c.erreur })) : "",
+      c ? (c.reussi ? I.t("apercu-conversion", { entree: c.entree, resume: c.pertes || c.avertissements ? I.t("resume", { p: c.pertes, a: c.avertissements, i: c.infos }) : I.t("complet") }) : I.t("apercu-conversion-echec", { entree: c.entree, erreur: c.erreur })) : "",
       c && c.svg_manquants && c.svg_manquants.length ? I.t("apercu-svg", { noms: c.svg_manquants.join(", ") }) : "",
       I.t("apercu-taille", { taille: tailleLue(a.taille) }),
     ].filter(Boolean).join(" ");

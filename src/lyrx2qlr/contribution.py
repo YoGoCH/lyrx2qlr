@@ -131,7 +131,7 @@ def preparer(infos: dict, fichiers: Iterable[tuple[str, bytes]], catalogue: Opti
             r = api.convertir(dict((n, p) for n, p, _ in recus)[depart], depart, catalogue, True)
             conversion = {"entree": depart, "sortie": r.nom_sortie, "reussi": r.reussi, "erreur": r.erreur,
                           "resume": r.rapport.resume, "pertes": r.rapport.compter("perte"),
-                          "avertissements": r.rapport.compter("avertissement"),
+                          "avertissements": r.rapport.compter("avertissement"), "infos": r.rapport.compter("info"),
                           # Les .svg ne font pas partie du colis : on nomme ceux que le fichier demande
                           "svg_manquants": noms_manquants(r.rapport)}
             if r.reussi:
