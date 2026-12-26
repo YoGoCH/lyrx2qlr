@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -234,3 +235,45 @@ def test_dessin_ecrit_par_lyrx2qlr_reste_un_dessin(catalogue):
     m = _marqueur(*dessins.vers_cim([dessins.graphique("surface", [[[-50, -50], [-50, 50], [50, 50], [50, -50]]], ROUGE + [255], None, 0)],
                                     lambda c: _couleur(c[:3])), scaleSymbolsProportionally=True, frame={"xmin": -50, "ymin": -50, "xmax": 50, "ymax": 50})
     assert _lire(m, catalogue=catalogue)[0][0].type == "marqueur_vectoriel"
+
+
+# --- angles et décalages : même sens dans les deux logiciels ---------------------------------------------------
+def _options(donnees, classe):
+    """Options de la première couche de symbole QGIS de cette classe."""
+    couche = next(c for c in ET.fromstring(donnees).iter("layer") if c.get("class") == classe)
+    return {o.get("name"): o.get("value") for o in couche.findall("Option/Option")}
+
+
+def _retour(donnees, catalogue):
+    lyrx = json.loads(api.convertir(donnees, "p.qlr", catalogue).donnees)
+    return lyrx["layerDefinitions"][0]["renderer"]["symbol"]["symbol"]["symbolLayers"][0]
+
+
+def test_angle_d_une_grille(catalogue):
+    """« gridAngle » tourne en sens antihoraire, l'angle d'une grille QGIS en sens horaire (vu dans les deux logiciels)."""
+    placement = {"type": "CIMMarkerPlacementInsidePolygon", "gridType": "Fixed", "stepX": 30, "stepY": 30, "gridAngle": 30}
+    m = _marqueur(_graphique(CARRE, _aplat()), markerPlacement=placement)
+    qlr = api.convertir(_fichier(m, genre="CIMPolygonSymbol"), "p.lyrx", catalogue).donnees
+    assert float(_options(qlr, "PointPatternFill")["angle"]) % 360 == 330
+    assert _retour(qlr, catalogue)["markerPlacement"]["gridAngle"] == 30
+
+
+def test_angle_d_une_image_de_remplissage(catalogue):
+    image = {"type": "CIMPictureFill", "enable": True, "url": "data:image/png;base64,iVBORw0KGgo=", "height": 20, "rotation": 30}
+    qlr = api.convertir(_fichier(image, genre="CIMPolygonSymbol"), "p.lyrx", catalogue).donnees
+    assert float(_options(qlr, "RasterFill")["angle"]) % 360 == 330
+    assert _retour(qlr, catalogue)["rotation"] == 30
+
+
+@pytest.mark.parametrize("marqueur, classe", [
+    (_marqueur(_graphique(CARRE, _aplat())), "SimpleMarker"), (_marqueur(_graphique(PETIT, _aplat())), "SvgMarker"), (_caractere(), "FontMarker")])
+def test_decalage_d_un_marqueur_tourne(catalogue, marqueur, classe):
+    """QGIS tourne le décalage avec le marqueur, ArcGIS non : à 90°, 10 pt vers la droite s'écrivent vers le bas dans QGIS
+    (y vers le bas, puis un quart de tour antihoraire)."""
+    qlr = api.convertir(_fichier({**marqueur, "rotation": 90, "offsetX": 10, "offsetY": 0}), "p.lyrx", catalogue).donnees
+    options = _options(qlr, classe)
+    unite = {"MM": 25.4 / 72, "Point": 1}[options["offset_unit"]]
+    assert [float(v) / unite for v in options["offset"].split(",")] == pytest.approx([0, 10], abs=0.01)
+    if classe != "SvgMarker":  # sa lecture est testée avec les SVG
+        relu = _retour(qlr, catalogue)
+        assert (relu["offsetX"], relu.get("offsetY", 0), relu["rotation"]) == pytest.approx((10, 0, 90), abs=0.01)

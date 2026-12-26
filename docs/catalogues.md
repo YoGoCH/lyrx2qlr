@@ -109,6 +109,7 @@ Champs facultatifs utiles :
 | `lecture_seule` | `"qgis"` ou `"lyrx"` : la propriété n'est jamais écrite dans ce format |
 | `geometrie` | `point`, `ligne` ou `surface` : ne s'applique qu'à ce type de couche |
 | `zero_est_absent` | un zéro veut dire « pas de valeur » |
+| `qgis_decalage_tourne` | décalage d'un marqueur : QGIS le tourne avec le marqueur, ArcGIS non ; donne le nom du décalage en y et de l'angle |
 | `qgis_composante`, `qgis_facteur` | une partie d'une option QGIS à plusieurs nombres (`offset` = « x,y ») et un facteur (−1 pour les y, comptés vers le bas dans QGIS) |
 | `qgis_couleurs` | (dessin) options QGIS qui reçoivent la couleur du `fond` et du `trait` quand elle est la même dans tout le dessin : elle se règle alors dans QGIS |
 | `sens` | `"vers_lyrx"` : lue dans QGIS et écrite dans ArcGIS seulement ; vers QGIS, un avertissement (`avertissement_qgis`) remplace l'écriture |

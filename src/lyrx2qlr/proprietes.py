@@ -503,7 +503,23 @@ def lire_qgis(conv: Convertisseur, proprietes: list[dict], lecteur: Lecteur, ou:
             valeur = p.get("defaut_qgis", p.get("defaut"))
         if valeur is not None:
             props[p["nom"]] = valeur
+    _tourner_decalages(proprietes, props, 1)
     return props, utilisees
+
+
+def _tourner_decalages(proprietes: list[dict], props: dict, sens: int) -> None:
+    """QGIS tourne le décalage d'un marqueur avec lui, ArcGIS non. Le décalage neutre est celui d'ArcGIS : non tourné.
+    sens : 1 de QGIS vers le neutre, -1 du neutre vers QGIS."""
+    for p in proprietes:
+        regle = p.get("qgis_decalage_tourne")
+        angle = float(props.get(regle["angle"]) or 0) if regle else 0.0
+        x, y = (float(props.get(nom) or 0) for nom in (p["nom"], regle["y"])) if angle else (0.0, 0.0)
+        if not (x or y):
+            continue
+        for nom, valeur in zip((p["nom"], regle["y"]), dessins.tourner(x, y, sens * angle)):
+            props.pop(nom, None)
+            if abs(valeur) > 1e-3:  # au millième de point, un décalage ne se voit pas
+                props[nom] = _arrondi(valeur, 6)
 
 
 def _nombre(texte: Any) -> Optional[float]:
@@ -623,6 +639,8 @@ class ProprietesXml:
 def ecrire_qgis(conv: Convertisseur, proprietes: list[dict], props: dict, sortie, ou: str,
                 geometrie: Optional[str] = None) -> None:
     """Écrit les valeurs neutres dans « sortie » (dictionnaire ou ProprietesXml)."""
+    props = dict(props)
+    _tourner_decalages(proprietes, props, -1)
     deja: set[str] = set()
     for p in proprietes:
         if not _applicable(p, geometrie) or not p.get("qgis") or p.get("lecture_seule"):
