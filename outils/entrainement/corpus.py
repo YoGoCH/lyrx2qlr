@@ -45,6 +45,7 @@ sys.path.insert(0, str(RACINE / "tests"))
 
 from conftest import comparer_documents  # noqa: E402
 from lyrx2qlr import api  # noqa: E402
+from lyrx2qlr.bibliotheque_svg import dans_les_dossiers  # noqa: E402
 from lyrx2qlr.catalogue import DOSSIER_CATALOGUES, Catalogue  # noqa: E402
 from lyrx2qlr.rapport import Rapport  # noqa: E402
 
@@ -342,6 +343,11 @@ def _origine(chemin: Path, index: dict) -> str:
     return index.get(rel, rel.split("/")[0])
 
 
+def bibliotheque_qgis():
+    """Symboles SVG livrés avec le QGIS du poste (les fichiers du corpus ne font souvent que les nommer)."""
+    return dans_les_dossiers(sorted(Path(r"C:\Program Files").glob("QGIS 3*/apps/qgis*/svg")))
+
+
 def en_reserve(origine: str) -> bool:
     """Environ un fichier sur cinq est mis en réserve : on ne le regarde pas pendant qu'on améliore le
     modèle, il sert à vérifier que le progrès vaut aussi pour des fichiers jamais vus. Le tri se fait
@@ -356,6 +362,7 @@ def analyser(locaux: list[str], sens: str = "lyrx", jeu: str = "tout") -> int:
     # Pour l'aller-retour, comme dans les tests : sans remplacement des polices ESRI (voulu et annoncé).
     cat_exact = Catalogue({**cat.d, "polices": {**cat.d["polices"], "substitutions": []}})
     connus = _types_connus()
+    symboles = bibliotheque_qgis()
     sources = json.loads(SOURCES.read_text(encoding="utf-8")) if SOURCES.exists() else []
     index = {}
     for e in sources:
@@ -401,9 +408,9 @@ def analyser(locaux: list[str], sens: str = "lyrx", jeu: str = "tout") -> int:
         fiche["types_inconnus"] = sorted(t for t in compte if t not in connus)
         r1 = Rapport(fichier=nom)
         try:
-            doc1 = api.lire(donnees, chemin.name, cat, r1)
+            doc1 = api.lire(donnees, chemin.name, cat, r1, symboles)
             api.ecrire(doc1, autre, cat, r1)  # pour le rapport complet (avec remplacement des polices)
-            doc1 = api.lire(donnees, chemin.name, cat_exact, Rapport())
+            doc1 = api.lire(donnees, chemin.name, cat_exact, Rapport(), symboles)
             sortie1 = api.ecrire(doc1, autre, cat_exact, Rapport())
             doc2 = api.lire(sortie1, "x" + autre, cat_exact, Rapport())
             retour = ".lyrx" if sens == "lyrx" else ".qlr"
