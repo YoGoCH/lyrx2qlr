@@ -21,6 +21,7 @@ _GEOM = {"Point": "point", "Line": "ligne", "Polygon": "surface", "0": "point", 
 
 # Symboles SVG
 _MAX_POINTS_SVG = 200_000  # points de dessin ajoutés par les symboles SVG d'un même fichier
+_PAS_TEMOIN = 24  # pas maximal (pt) du semis qui remplace un motif SVG manquant
 _NOTES_PERDUES = ("texte du SVG", "image du SVG", "motif de remplissage du SVG", "découpe, masque ou filtre",
                   "contenu étranger")
 _CONSEIL_SVG = "Mettre le fichier .svg à côté du .qml (ou le déposer avec lui dans la page) et refaire la conversion."
@@ -561,7 +562,7 @@ class LecteurQlr:
                     nom = "base64:" + base64.b64encode(bytes.fromhex(props["data"])).decode("ascii")
                 except ValueError:
                     pass
-            pas_y = largeur_carreau
+            pas_x = pas_y = max(largeur_carreau, 0.5)
             try:
                 dessin, facteur, proportion = self._dessiner_svg(nom, fond, trait, largeur / largeur_carreau, ou)
                 pas_y = round(max(largeur_carreau * proportion, 0.5), 6)  # un pas quasi nul bloquerait le dessin
@@ -573,11 +574,12 @@ class LecteurQlr:
                 self.rapport.perte(ou, f"Symbole SVG « {self._nom_svg(nom)} » {e} : remplacé par un semis de points de "
                                        "même couleur.", _CONSEIL_SVG)
                 diametre = round(min(max(largeur_carreau / 8, 1.5), 4), 6)
+                pas_x = pas_y = min(pas_x, _PAS_TEMOIN)  # au pas du motif, un grand carreau ne laisserait rien voir
                 cs = CoucheSymbole(type="marqueur_simple", props={
                     "forme": "circle", "taille": diametre, "angle": 0,
                     "couleur": fond if _visible(fond) else [80, 80, 80, 255]})
             cs.placement = Placement(type="grille_surface", props={
-                "pas_x": largeur_carreau, "pas_y": pas_y, "angle": angle, "decoupage": "decouper"})
+                "pas_x": pas_x, "pas_y": pas_y, "angle": angle, "decoupage": "decouper"})
             couches.append(cs)
         contour = self.lire_symbole(couche.find("symbol"), ou + " > sous-symbole")
         for cs in (contour.couches if contour else []):

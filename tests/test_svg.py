@@ -188,6 +188,11 @@ def test_remplissage_sans_svg_garde_le_contour():
     assert "« absent.svg »" in perte and "semis de points" in perte
 
 
+def test_semis_temoin_visible_meme_pour_un_grand_carreau():
+    couches, _ = _convertir(_remplissage("absent.svg", contour=False, width="140"))
+    assert couches[0]["markerPlacement"]["stepX"] == 24 and couches[0]["size"] == 4
+
+
 def test_remplissage_ancien_format_hexadecimal_et_largeur_nulle():
     couches, rapport = _convertir(_remplissage("", contour=False, data=CARRE.hex()))
     assert [c["type"] for c in couches] == ["CIMVectorMarker"] and not _messages(rapport, "perte")
