@@ -1,11 +1,10 @@
 """Écriture d'un fichier .lyrx (ArcGIS Pro, JSON « CIM ») depuis le modèle neutre."""
 from __future__ import annotations
 
-import copy
 import json
 from typing import Optional
 
-from . import chemins, dessins, dynamiques, sources
+from . import chemins, dessins, dynamiques, json_indente, sources
 from .catalogue import Catalogue
 from .ecriture_qlr import identifiant
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole
@@ -58,7 +57,7 @@ class EcrivainLyrx:
             definitions.append(self.ecrire_couche(couche, uri))
         document = {"type": "CIMLayerDocument", "version": ecr["version"], "build": ecr["build"],
                     "layers": uris, "layerDefinitions": definitions}
-        return json.dumps(document, ensure_ascii=False, indent=2).encode("utf-8")
+        return json_indente.ecrire(document).encode("utf-8")
 
     # -- couche ---------------------------------------------------------------
     def ecrire_couche(self, couche: Couche, uri: str) -> dict:
@@ -248,7 +247,7 @@ class EcrivainLyrx:
             self.rapport.perte(ou, f"Couche de symbole « {cs.type} » sans équivalent ArcGIS Pro.",
                                "Ajouter la correspondance dans catalogues/symboles.json.")
             return None
-        objet = copy.deepcopy(entree["lyrx"].get("modele") or {"type": entree["lyrx"]["type"]})
+        objet = chemins.copie(entree["lyrx"].get("modele") or {"type": entree["lyrx"]["type"]})
         ecrire_lyrx(self.conv, entree.get("proprietes", []), cs.props, objet, ou)
         objet["enable"] = cs.actif
         if entree.get("sous_symbole"):
@@ -259,7 +258,7 @@ class EcrivainLyrx:
             if p is None:
                 self.rapport.perte(ou, f"Placement « {cs.placement.type} » sans équivalent ArcGIS Pro.")
             else:
-                mp = copy.deepcopy(p["lyrx"].get("modele") or {"type": p["lyrx"]["type"]})
+                mp = chemins.copie(p["lyrx"].get("modele") or {"type": p["lyrx"]["type"]})
                 ecrire_lyrx(self.conv, p.get("proprietes", []), cs.placement.props, mp, ou + " > placement")
                 objet["markerPlacement"] = mp
         self._dynamiques(cs, entree, objet, ou)
@@ -299,14 +298,14 @@ class EcrivainLyrx:
 
     # -- étiquettes -----------------------------------------------------------------
     def ecrire_etiquette(self, k: ClasseEtiquette, geometrie: str, ou: str) -> dict:
-        lc = copy.deepcopy(self.cat.etiquettes["lyrx_modele"])
+        lc = chemins.copie(self.cat.etiquettes["lyrx_modele"])
         lc["name"] = k.nom or "Classe 1"
         if geometrie in _GEOM_MAPLEX:
             lc["maplexLabelPlacementProperties"]["featureType"] = _GEOM_MAPLEX[geometrie]
             lc["standardLabelPlacementProperties"]["featureType"] = _GEOM_MAPLEX[geometrie]
         cadre = self.cat.etiquettes.get("lyrx_modele_cadre")
         if cadre and k.props.get(cadre["si"]) is not None:
-            chemins.ecrire(lc, cadre["chemin"], copy.deepcopy(cadre["modele"]))
+            chemins.ecrire(lc, cadre["chemin"], chemins.copie(cadre["modele"]))
         ecrire_lyrx(self.conv, self.cat.etiquettes["proprietes"], k.props, lc, ou, geometrie)
         if k.filtre:
             lc["whereClause"], _ = self.conv.expr.depuis_qgis(k.filtre, "SQL", ou + " > filtre")

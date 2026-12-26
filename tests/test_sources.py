@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from lyrx2qlr import api, requetes, sources
+from lyrx2qlr import api, json_indente, requetes, sources
 from lyrx2qlr.modele import Couche, Source
 from lyrx2qlr.rapport import Rapport
 
@@ -157,3 +157,11 @@ def test_secrets_des_adresses():
 def test_dossier_relatif_stable(catalogue):
     for adresse in ("./../d/bornes.shp", "../d/bornes.shp|layerid=0"):
         assert sources.lire_qgis(catalogue, Rapport(), adresse, "ogr", "c")[0].dossier == "../d"
+
+
+def test_json_indente_identique_a_json():
+    objet = {"a": [], "b": {}, "é \"x\"\n": [1, 2.5, -0.0, 1e-07, True, False, None, float("nan"), float("inf")],
+             "c": [{"d": {"e": [[1, [2, "t\\u"]], {}]}}, "\u2028\x00"], 3: {1.5: [None], True: "x", None: []}, "f": (1, (2,))}
+    assert json_indente.ecrire(objet) == json.dumps(objet, ensure_ascii=False, indent=2)
+    for simple in (1, "a", [], {}, None):
+        assert json_indente.ecrire(simple) == json.dumps(simple, indent=2)

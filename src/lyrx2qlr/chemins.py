@@ -14,6 +14,7 @@ Dans un élément XML (.qlr) :  « text-style/text-buffer@bufferSize »
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 # Contrôle de sécurité (B405) : éléments seulement ; la lecture passe par xml_sur.lire
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Any, Optional
@@ -21,7 +22,8 @@ from typing import Any, Optional
 _ETAPE = re.compile(r"([^.\[\]]+)|\[(\d+)\]|\[([A-Za-z_]+)=([^\]]*)\]")
 
 
-def decouper(chemin: str) -> list[tuple]:
+@lru_cache(maxsize=4096)
+def decouper(chemin: str) -> tuple[tuple, ...]:
     etapes: list[tuple] = []
     for m in _ETAPE.finditer(chemin):
         if m.group(1) is not None:
@@ -30,7 +32,7 @@ def decouper(chemin: str) -> list[tuple]:
             etapes.append(("index", int(m.group(2))))
         else:
             etapes.append(("filtre", m.group(3), m.group(4)))
-    return etapes
+    return tuple(etapes)
 
 
 def lire(objet: Any, chemin: str) -> Any:
@@ -87,6 +89,15 @@ def ecrire(objet: dict, chemin: str, valeur: Any) -> None:
             courant = trouve
     if isinstance(courant, dict):
         courant.pop("_facultatif", None)
+
+
+def copie(objet: Any) -> Any:
+    """Copie d'un modèle de catalogue (dictionnaires, listes et valeurs simples), plus rapide que deepcopy."""
+    if type(objet) is dict:
+        return {k: copie(v) for k, v in objet.items()}
+    if type(objet) is list:
+        return [copie(v) for v in objet]
+    return objet
 
 
 def nettoyer_facultatifs(objet: Any) -> Any:

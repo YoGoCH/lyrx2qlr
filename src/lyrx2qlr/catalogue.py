@@ -8,6 +8,7 @@ qui permet de corriger ou compléter une correspondance sans toucher au code.
 from __future__ import annotations
 
 import fnmatch
+from functools import lru_cache
 import json
 import re
 from pathlib import Path
@@ -247,8 +248,7 @@ class Catalogue:
     @staticmethod
     def _correspond(cle: str, classe: Optional[str], motifs: list) -> bool:
         """Un motif « clé » vaut pour toutes les classes ; « Classe.clé » pour une seule."""
-        noms = [cle] + ([f"{classe}.{cle}"] if classe else [])
-        return any(fnmatch.fnmatchcase(n, m) for m in motifs for n in noms if ("." in m) == (n != cle))
+        return bool(motifs) and _correspondance(cle, classe, tuple(motifs))
 
     def ignore(self, format_: str, cle: str, valeur: Any = None, classe: Optional[str] = None) -> bool:
         """Propriété sans intérêt : listée dans ignorer.json, ou égale à sa valeur neutre (« <format>_neutres »)."""
@@ -273,6 +273,12 @@ def catalogue_defaut() -> Catalogue:
     if _DEFAUT is None:
         _DEFAUT = Catalogue.charger()
     return _DEFAUT
+
+
+@lru_cache(maxsize=8192)
+def _correspondance(cle: str, classe: Optional[str], motifs: tuple) -> bool:
+    noms = [cle] + ([f"{classe}.{cle}"] if classe else [])
+    return any(fnmatch.fnmatchcase(n, m) for m in motifs for n in noms if ("." in m) == (n != cle))
 
 
 def _contours_valides(contours: Any) -> bool:

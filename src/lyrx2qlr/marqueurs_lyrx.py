@@ -177,8 +177,9 @@ class LecteurMarqueurs:
             return None
         if any(c.get("effects") or not c.get("enable", True) for c in couches) or not self._decoupe_sans_effet(sl, lu):
             return None
+        trace = [dessins.aplati(c, 8) for c in element.contours]
         for forme, surface, contours in self._catalogue():
-            if surface == element.surface and dessins.ecart(element.contours, contours) < TOLERANCE_FORME:
+            if surface == element.surface and dessins.proches(trace, contours, TOLERANCE_FORME):
                 return forme
         return None
 
@@ -189,7 +190,7 @@ class LecteurMarqueurs:
             for f in self.cat.formes["formes"]:
                 geometrie = f.get("cim_geometrie")
                 if geometrie and f.get("signature") and f.get("lecture_seule") != "qgis":
-                    contours = [[dessins.appliquer((k, 0, 0, k, 0, 0), p) for p in c] for c in dessins.contours_cim(geometrie)]
+                    contours = [dessins.aplati([dessins.appliquer((k, 0, 0, k, 0, 0), p) for p in c], 8) for c in dessins.contours_cim(geometrie)]
                     self._formes.append((f, dessins.est_surface(geometrie), contours))
         return self._formes
 

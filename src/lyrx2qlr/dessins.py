@@ -135,6 +135,28 @@ def _ecart_oriente(a: list, b: list) -> float:
     return max(min(_distance(p, *s) for s in segments) for p in points)
 
 
+def proches(a: list, b: list, tolerance: float, limite: int = 200) -> bool:
+    """Comme « ecart(…) < tolerance » pour des tracés déjà aplatis, en s'arrêtant au premier point trop loin."""
+    if not (0 < sum(len(c) for c in a) <= limite and 0 < sum(len(c) for c in b) <= limite):
+        return False
+    # Deux tracés proches ont des cadres proches : la plupart des formes sont écartées ici.
+    for axe in (0, 1):
+        for extreme in (min, max):
+            if abs(extreme(p[axe] for c in a for p in c) - extreme(p[axe] for c in b for p in c)) >= tolerance:
+                return False
+    return _couvre(a, b, tolerance) and _couvre(b, a, tolerance)
+
+
+def _couvre(a: list, b: list, tolerance: float) -> bool:
+    """Chaque sommet et milieu de « a » est à moins de « tolerance » d'un segment de « b »."""
+    segments = [(p, q) for c in b for p, q in zip(c, c[1:])]
+    if not segments:
+        return False
+    points = [p for c in a for p in c]
+    points += [[(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] for c in a for p, q in zip(c, c[1:])]
+    return all(any(_distance(p, *s) < tolerance for s in segments) for p in points)
+
+
 def _distance(p: list, a: list, b: list) -> float:
     """Distance d'un point à un segment."""
     dx, dy = b[0] - a[0], b[1] - a[1]

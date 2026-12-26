@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -73,10 +74,16 @@ def dans_les_dossiers(dossiers: Iterable[str | Path]) -> Resolveur:
     return chercher
 
 
+@lru_cache(maxsize=64)
+def _resolu(dossier: Path) -> Path:
+    """Dossier de symboles résolu une seule fois (chaque fichier demandé l'est toujours à part)."""
+    return dossier.resolve()
+
+
 def _lire(base: Path, essai: str) -> Optional[bytes]:
     """Contenu du fichier s'il est bien sous « base » une fois le chemin résolu (liens et « .. »)."""
     try:
-        racine = base.resolve()
+        racine = _resolu(base)
         chemin = (racine / essai).resolve()
         if not chemin.is_relative_to(racine) or chemin.suffix.lower() != ".svg" or not chemin.is_file():
             return None
