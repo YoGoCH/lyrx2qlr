@@ -5,7 +5,7 @@ import copy
 import json
 from typing import Optional
 
-from . import chemins, dynamiques, sources
+from . import chemins, dessins, dynamiques, sources
 from .catalogue import Catalogue
 from .ecriture_qlr import identifiant
 from .modele import Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Rendu, Symbole
@@ -277,6 +277,10 @@ class EcrivainLyrx:
             if c is None or not isinstance(cible, dict) or self._remplacements is None:
                 self.rapport.perte(ou, f"Propriété « {nom} » calculée pour chaque entité ({dyn.expression}) : non convertie.")
                 continue
+            dessin = cs.props.get("dessin") or []
+            if nom == "taille" and any(g.get("fixe") for g in dessin) and not dessins.traits_fixes(dessin):
+                self.rapport.avertir(ou, "Taille du symbole SVG définie par les données : dans ArcGIS Pro, l'épaisseur du contour "
+                                         "grandit avec le symbole (dans QGIS, une partie des traits garde la sienne).")
             try:
                 texte = dynamiques.vers_arcade(self.conv, dyn, definitions.get(nom, {}).get("type", ""), cs.props.get(nom), ou)
             except dynamiques.NonConvertible as e:

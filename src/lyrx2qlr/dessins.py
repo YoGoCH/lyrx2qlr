@@ -6,6 +6,11 @@ de -50 à 50, y vers le haut. Un graphique :
     {"genre": "surface" ou "ligne", "contours": [[point, …], …],
      "fond": [r, v, b, a] ou None, "trait": [r, v, b, a] ou None, "largeur": nombre}
 
+et, seulement quand le trait n'a pas les réglages ordinaires (bouts et coins ronds, épaisseur qui suit la taille) :
+
+    "bout": "plat" ou "carre" (d'une ligne), "jointure": "angle" ou "biseau", "onglet": longueur maximale d'une
+    pointe / épaisseur (jointure « angle »), "fixe": True si l'épaisseur reste la même quand la taille change
+
 - point : [x, y] (segment droit) ou [x, y, c1x, c1y, c2x, c2y] (courbe de Bézier qui arrive en x, y) ;
 - plusieurs contours d'une surface se lisent en pair-impair : un anneau dans un autre est un trou ;
 - largeur du trait en unités du carré : épaisseur en points = largeur × taille du marqueur / 100.
@@ -26,6 +31,8 @@ DEMI_COTE = 50
 MAX_POINTS = 20_000
 MAX_GRAPHIQUES = 1_000
 MAX_COORDONNEE = 1e7
+BOUTS = {"rond": "Round", "plat": "Butt", "carre": "Square"}
+JOINTURES = {"rond": "Round", "angle": "Miter", "biseau": "Bevel"}
 
 Matrice = tuple  # (a, b, c, d, e, f), dans l'ordre du SVG : x' = a·x + c·y + e ; y' = b·x + d·y + f
 IDENTITE: Matrice = (1, 0, 0, 1, 0, 0)
@@ -137,8 +144,10 @@ def _distance(p: list, a: list, b: list) -> float:
 
 
 # == dessin ============================================================================================
-def graphique(genre: str, contours: list, fond: Optional[list], trait: Optional[list], largeur: float) -> Optional[dict]:
-    """Graphique du dessin, coordonnées arrondies et anneaux fermés ; None s'il ne dessine rien."""
+def graphique(genre: str, contours: list, fond: Optional[list], trait: Optional[list], largeur: float,
+              reglages: Optional[dict] = None) -> Optional[dict]:
+    """Graphique du dessin, coordonnées arrondies et anneaux fermés ; None s'il ne dessine rien.
+    reglages : « bout », « jointure », « onglet » et « fixe » du trait (voir en tête du module)."""
     propres = []
     for contour in contours:
         points = [[arrondi(v) for v in p] for p in contour]
@@ -156,7 +165,79 @@ def graphique(genre: str, contours: list, fond: Optional[list], trait: Optional[
         trait, largeur = None, 0
     if not propres or not (fond or trait):
         return None
-    return {"genre": genre, "contours": propres, "fond": fond, "trait": trait, "largeur": largeur}
+    return {"genre": genre, "contours": propres, "fond": fond, "trait": trait, "largeur": largeur,
+            **(_reglages_utiles(genre, reglages) if trait and reglages else {})}
+
+
+def _reglages_utiles(genre: str, reglages: dict) -> dict:
+    utiles: dict = {}
+    if reglages.get("bout") in ("plat", "carre") and genre == "ligne":  # un anneau n'a pas de bout
+        utiles["bout"] = reglages["bout"]
+    if reglages.get("jointure") in ("angle", "biseau"):
+        utiles["jointure"] = reglages["jointure"]
+        if reglages["jointure"] == "angle":
+            onglet = reglages.get("onglet")
+            utiles["onglet"] = arrondi(max(1, min(1000, 10 if onglet is None else onglet)))
+    if reglages.get("fixe"):
+        utiles["fixe"] = True
+    return utiles
+
+
+def reglages(g: dict) -> dict:
+    return {cle: g[cle] for cle in ("bout", "jointure", "onglet", "fixe") if cle in g}
+
+
+def traits_fixes(dessin: list) -> bool:
+    """Vrai si tous les traits gardent leur épaisseur quand la taille change (et s'il y en a)."""
+    traits = [g for g in dessin if g["trait"]]
+    return bool(traits) and all(g.get("fixe") for g in traits)
+
+
+def sans_epaisseurs_fixes_melees(dessin: list) -> list:
+    """QGIS ne sait garder qu'une épaisseur par symbole SVG : avec plusieurs, les traits suivent la taille."""
+    if len({g["largeur"] for g in dessin if g["trait"]}) < 2 or not any("fixe" in g for g in dessin):
+        return dessin
+    return [{cle: v for cle, v in g.items() if cle != "fixe"} for g in dessin]
+
+
+def bornes(g: dict) -> tuple[float, float, float, float]:
+    """(xmin, ymin, xmax, ymax) d'un graphique, trait compris."""
+    demi = g["largeur"] / 2 * (math.sqrt(2) if g.get("bout") == "carre" else 1)
+    plats = [p for contour in g["contours"] for p in aplati(contour, 16)]
+    xmin, xmax = min(p[0] for p in plats) - demi, max(p[0] for p in plats) + demi
+    ymin, ymax = min(p[1] for p in plats) - demi, max(p[1] for p in plats) + demi
+    if g.get("jointure") == "angle":
+        for contour in g["contours"]:
+            for x, y in _pointes(contour, g["largeur"] / 2, g["onglet"], g["genre"] == "surface"):
+                xmin, xmax, ymin, ymax = min(xmin, x), max(xmax, x), min(ymin, y), max(ymax, y)
+    return xmin, ymin, xmax, ymax
+
+
+def _pointes(contour: list, demi: float, onglet: float, ferme: bool) -> list:
+    """Bouts des coins vifs d'un trait : ils dépassent du tracé de plus d'une demi-épaisseur."""
+    pointes = []
+    nombre = len(contour) - 1  # segments
+    for i in range(0 if ferme else 1, nombre):
+        avant, ici, apres = contour[i or nombre], contour[i], contour[i + 1]
+        precedent = contour[(i or nombre) - 1]
+        ax, ay = _direction([avant[4:6], avant[2:4], precedent[:2]] if len(avant) == 6 else [precedent[:2]], ici)
+        bx, by = _direction([apres[2:4], apres[4:6], apres[:2]] if len(apres) == 6 else [apres[:2]], ici)
+        x, y = ax + bx, ay + by  # vers l'intérieur du coin
+        longueur = math.hypot(x, y)
+        demi_sinus = math.sqrt(max(0.0, (1 - ax * bx - ay * by) / 2))  # sinus du demi-angle
+        if longueur > 1e-6 and demi_sinus > 1e-6 and 1 / demi_sinus <= onglet:
+            pointes.append((ici[0] - x / longueur * demi / demi_sinus, ici[1] - y / longueur * demi / demi_sinus))
+    return pointes
+
+
+def _direction(vers: list, depuis: list) -> tuple[float, float]:
+    """Direction unitaire du premier point distinct de « depuis »."""
+    for p in vers:
+        dx, dy = p[0] - depuis[0], p[1] - depuis[1]
+        longueur = math.hypot(dx, dy)
+        if longueur > 1e-6:
+            return dx / longueur, dy / longueur
+    return 0.0, 0.0
 
 
 def normaliser(graphiques: list) -> tuple[list, float]:
@@ -164,22 +245,24 @@ def normaliser(graphiques: list) -> tuple[list, float]:
     Renvoie (dessin, facteur à appliquer à la taille) ; un dessin qui tient déjà ne change pas (facteur 1)."""
     portee = 0
     for g in graphiques:
-        for contour in g["contours"]:
-            for p in aplati(contour, 16):
-                portee = max(portee, abs(p[0]) + g["largeur"] / 2, abs(p[1]) + g["largeur"] / 2)
+        # Les courbes restent entre leurs points de contrôle, et un coin vif entre les bouts de son onglet
+        large = max((abs(v) for contour in g["contours"] for p in contour for v in p), default=0)
+        large += g["largeur"] / 2 * max(1.5, g.get("onglet", 0))
+        portee = max(portee, large if large <= DEMI_COTE else max(abs(v) for v in bornes(g)))
     if portee <= DEMI_COTE + 0.02:
         return graphiques, 1.0
     k = DEMI_COTE / portee
     reduits = []
     for g in graphiques:
         contours = [[[v * k for v in p] for p in contour] for contour in g["contours"]]
-        reduits.append(graphique(g["genre"], contours, g["fond"], g["trait"], g["largeur"] * k))
+        reduits.append(graphique(g["genre"], contours, g["fond"], g["trait"], g["largeur"] * k, reglages(g)))
     return [g for g in reduits if g], 1 / k
 
 
 # == dessin -> ArcGIS ==================================================================================
-def vers_cim(dessin: list, couleur_vers_cim: Callable[[list], dict]) -> list[dict]:
-    """Liste de CIMMarkerGraphic, pour un cadre de -50 à 50 (« respectFrame » et « scaleSymbolsProportionally » vrais)."""
+def vers_cim(dessin: list, couleur_vers_cim: Callable[[list], dict], epaisseur: float = 1.0) -> list[dict]:
+    """Liste de CIMMarkerGraphic, pour un cadre de -50 à 50 et « respectFrame » vrai.
+    epaisseur : 1 avec « scaleSymbolsProportionally » vrai ; sinon, points par unité du dessin."""
     resultat = []
     for g in dessin:
         surface = g["genre"] == "surface"
@@ -191,8 +274,10 @@ def vers_cim(dessin: list, couleur_vers_cim: Callable[[list], dict]) -> list[dic
         parties = [[list(p) if len(p) == 2 else {"b": [p[:2], p[2:4], p[4:6]]} for p in contour] for contour in g["contours"]]
         couches = []
         if g["trait"]:
-            couches.append({"type": "CIMSolidStroke", "enable": True, "capStyle": "Round", "joinStyle": "Round",
-                            "lineStyle3D": "Strip", "miterLimit": 10, "width": g["largeur"], "color": couleur_vers_cim(g["trait"])})
+            couches.append({"type": "CIMSolidStroke", "enable": True, "capStyle": BOUTS[g.get("bout", "rond")],
+                            "joinStyle": JOINTURES[g.get("jointure", "rond")], "lineStyle3D": "Strip",
+                            "miterLimit": g.get("onglet", 10), "width": g["largeur"] if epaisseur == 1 else round(g["largeur"] * epaisseur, 6),
+                            "color": couleur_vers_cim(g["trait"])})
         if g["fond"]:
             couches.append({"type": "CIMSolidFill", "enable": True, "color": couleur_vers_cim(g["fond"])})
         resultat.append({"type": "CIMMarkerGraphic", "geometry": {cle: parties},
@@ -201,6 +286,10 @@ def vers_cim(dessin: list, couleur_vers_cim: Callable[[list], dict]) -> list[dic
 
 
 # == ArcGIS -> dessin ==================================================================================
+_BOUTS_CIM = {cim: neutre for neutre, cim in BOUTS.items()}
+_JOINTURES_CIM = {cim: neutre for neutre, cim in JOINTURES.items()}
+
+
 @dataclass
 class ElementCim:
     """Un CIMMarkerGraphic lu. Sans contour, c'est un point qui porte un caractère, un marqueur ou un texte."""
@@ -259,15 +348,21 @@ def _analyser_cim(marqueur: dict, couleur_depuis_cim: Callable[[Any], Optional[l
     k = 2 * DEMI_COTE / lu.cote
     matrice = (k, 0, 0, k, -k * lu.centre[0], -k * lu.centre[1])
     # ArcGIS n'agrandit les traits avec le marqueur que si « scaleSymbolsProportionally » est vrai
-    par_point = k if marqueur.get("scaleSymbolsProportionally") else k * lu.hauteur / taille
+    fixe = not marqueur.get("scaleSymbolsProportionally")
+    par_point = k * lu.hauteur / taille if fixe else k
+    points = 0  # du dessin produit
     for g, contours in zip(sources, contours_de):
         element = ElementCim(g, est_surface(g.get("geometry") or {}), [[appliquer(matrice, p) for p in c] for c in contours])
         lu.elements.append(element)
         if not contours:
             continue
         couches = (g.get("symbol") or {}).get("symbolLayers") or []
-        for fond, trait, epaisseur in _peintures(couches, element.surface, couleur_depuis_cim, element.restes):
-            x = graphique("surface" if element.surface else "ligne", element.contours, fond, trait, epaisseur * par_point)
+        for fond, trait, epaisseur, style in _peintures(couches, element.surface, couleur_depuis_cim, element.restes):
+            points += sum(len(c) for c in contours)
+            if points > MAX_POINTS:  # une même forme répétée par des centaines d'aplats
+                raise DessinRefuse("marqueur trop complexe")
+            x = graphique("surface" if element.surface else "ligne", element.contours, fond, trait, epaisseur * par_point,
+                          {**style, "fixe": fixe})
             if x:
                 element.graphiques.append(x)
     return lu
@@ -303,7 +398,7 @@ def _cadre(marqueur: dict, contours_de: list) -> tuple[float, float, float, floa
 
 
 def _peintures(couches: list, surface: bool, couleur_depuis_cim: Callable[[Any], Optional[list]], restes: list) -> list:
-    """Couches de symbole d'un graphique → [(fond, trait, épaisseur en points)], de la plus basse à la plus haute.
+    """Couches de symbole d'un graphique → [(fond, trait, épaisseur en points, réglages du trait)], de la plus basse à la plus haute.
     Un trait posé juste au-dessus d'un fond va avec lui dans le même graphique."""
     peintures: list = []
     for sl in reversed(couches):  # CIM : la première couche est au-dessus
@@ -313,16 +408,21 @@ def _peintures(couches: list, surface: bool, couleur_depuis_cim: Callable[[Any],
         if type_ == "CIMSolidFill" and surface:
             couleur = couleur_depuis_cim(sl.get("color"))
             if couleur and couleur[3]:
-                peintures.append((couleur, None, 0.0))
+                if couleur[3] == 255 and peintures and peintures[-1][1] is None:
+                    peintures.pop()  # un aplat opaque cache celui de la même forme, juste dessous
+                peintures.append((couleur, None, 0.0, {}))
         elif type_ == "CIMSolidStroke":
             couleur = couleur_depuis_cim(sl.get("color"))
             epaisseur = float(sl.get("width") or 0)
             if not couleur or not couleur[3] or epaisseur <= 0:
                 continue
+            onglet = sl.get("miterLimit")
+            style = {"bout": _BOUTS_CIM.get(sl.get("capStyle")), "jointure": _JOINTURES_CIM.get(sl.get("joinStyle")),
+                     "onglet": float(onglet) if isinstance(onglet, (int, float)) else None}
             if peintures and peintures[-1][1] is None:
-                peintures[-1] = (peintures[-1][0], couleur, epaisseur)
+                peintures[-1] = (peintures[-1][0], couleur, epaisseur, style)
             else:
-                peintures.append((None, couleur, epaisseur))
+                peintures.append((None, couleur, epaisseur, style))
         else:
             restes.append(sl)
     return peintures

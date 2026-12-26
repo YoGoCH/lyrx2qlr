@@ -48,8 +48,18 @@ class Convertisseur:
         self.rapport = rapport
         self.expr = Traducteur(catalogue, rapport)
         self.decimales = catalogue.unites.get("decimales", 4)
+        self._svg_ecrits: dict[int, tuple] = {}
         self.echelle_reference: Optional[float] = None  # couche en cours de lecture (tailles en unités de carte)
         self.genre_symbole: Optional[str] = None  # symbole en cours de lecture ou d'écriture (« qgis_facteur_selon_genre »)
+
+    def svg_du_dessin(self, dessin: list) -> tuple[str, dict]:
+        """Dessin → (« base64:… », réglages communs, voir svg.vers_svg). Un dessin partagé par plusieurs symboles n'est écrit qu'une fois."""
+        connu = self._svg_ecrits.get(id(dessin))
+        if connu is None:
+            texte, communs = svg.vers_svg(dessin)
+            texte = "base64:" + base64.b64encode(texte.encode("utf-8")).decode("ascii")
+            connu = self._svg_ecrits[id(dessin)] = (dessin, texte, communs)  # garder le dessin garde son « id » unique
+        return connu[1], connu[2]
 
     # == couleurs ============================================================
     def couleur_lyrx_vers_pivot(self, c: Any, ou: str) -> Optional[list[int]]:
@@ -472,7 +482,10 @@ def ecrire_lyrx(conv: Convertisseur, proprietes: list[dict], props: dict, objet:
         elif t in ("booleen", "decalage_impair"):
             brut = bool(valeur)
         elif t == "dessin":
-            brut = dessins.vers_cim(valeur, conv.couleur_pivot_vers_lyrx)
+            taille = props.get("taille")
+            fixes = dessins.traits_fixes(valeur) and bool(taille)
+            brut = dessins.vers_cim(valeur, conv.couleur_pivot_vers_lyrx, float(taille) / 100 if fixes else 1.0)
+            objet["scaleSymbolsProportionally"] = not fixes  # faux : l'épaisseur des traits ne suit pas la taille
         else:
             brut = valeur
         chemins.ecrire(objet, p["lyrx"], brut)
@@ -776,11 +789,15 @@ def ecrire_qgis(conv: Convertisseur, proprietes: list[dict], props: dict, sortie
             pas = props.get("pas_x") or 0
             texte, unite = conv.depuis_points(float(pas) / 2)
         elif t == "dessin":
-            texte_svg, couleurs = svg.vers_svg(valeur)
-            texte = "base64:" + base64.b64encode(texte_svg.encode("utf-8")).decode("ascii")
+            texte, couleurs = conv.svg_du_dessin(valeur)
             for quoi, option in p["qgis_couleurs"].items():
                 if couleurs[quoi]:  # couleur commune, réglable dans QGIS
                     sortie[option] = conv.couleur_pivot_vers_qgis(couleurs[quoi])
+            if couleurs["largeur"]:  # épaisseur commune, qui reste la même quand la taille change
+                unite_trait = conv.cat.unites["qgis_sortie"]
+                epaisseur = couleurs["largeur"] * float(props.get("taille") or 0) / 100 / conv.cat.unites["vers_points"][unite_trait]
+                sortie[p["qgis_epaisseur"]] = _texte_nombre(epaisseur, 8)
+                sortie[p["qgis_epaisseur"] + "_unit"] = unite_trait
         else:
             texte = str(valeur)
         if "qgis_composante" in p:

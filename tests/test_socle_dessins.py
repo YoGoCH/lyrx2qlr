@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from lyrx2qlr import api, dessins, dynamiques, svg, xml_sur
+from lyrx2qlr import api, dessins, dynamiques, non_zero, svg, xml_sur
 from lyrx2qlr.catalogue import Catalogue
 from lyrx2qlr.modele import Classe, Couche, CoucheSymbole, Document, Dynamique, Rendu, Symbole
 from lyrx2qlr.proprietes import Convertisseur
@@ -83,7 +83,7 @@ def test_dessin_ecrit_et_relu_dans_qgis(catalogue):
 def test_dessin_de_plusieurs_couleurs_garde_les_siennes():
     dessin = [dessins.graphique("surface", [CARRE], ROUGE, None, 0), dessins.graphique("surface", [TROU], BLEU, None, 0)]
     texte, couleurs = svg.vers_svg(dessin)
-    assert couleurs == {"fond": None, "trait": None} and "param(" not in texte
+    assert couleurs == {"fond": None, "trait": None, "largeur": None} and "param(" not in texte
     assert _lire(texte)[0] == dessin
 
 
@@ -186,29 +186,104 @@ def test_parametres_de_qgis():
     g = _lire(_svg(contenu), BLEU, NOIR, 0.02)[0][0]
     assert (g["fond"], g["trait"], g["largeur"]) == (BLEU, NOIR, 4)  # 2 % de la largeur, agrandi deux fois par le SVG
     assert _lire(_svg(contenu))[0][0]["fond"] == [255, 255, 255, 255]
-    assert "inconnu" in _lire(_svg('<circle r="5" fill="param(autre) #123"/>'))[3][0]
+    assert "inconnu" in _lire(_svg('<circle cx="50" cy="50" r="5" fill="param(autre) #123"/>'))[3][0]
 
 
 def test_style_css_et_opacites():
-    contenu = '<style>/* x */ .a{fill:#f00;opacity:.5} #b{fill:rgba(0,0,255,.5)}</style><circle class="a" r="5"/><circle id="b" r="5"/>'
+    contenu = '<style>/* x */ .a{fill:#f00;opacity:.5} #b{fill:rgba(0,0,255,.5)}</style><circle cx="9" cy="9" class="a" r="5"/><circle cx="9" cy="9" id="b" r="5"/>'
     dessin, _, _, notes = _lire(_svg(contenu))
     assert [g["fond"] for g in dessin] == [[255, 0, 0, 128], [0, 0, 255, 128]] and notes == []
 
 
 def test_regle_non_nulle():
-    """Un carré dans un autre : trou seulement s'il tourne à l'envers."""
+    """Un carré dans un autre : trou seulement s'il tourne à l'envers ; sinon il ne compte pas."""
     dehors, meme_sens, envers = "M0 0H90V90H0Z", "M30 30H60V60H30Z", "M30 30V60H60V30Z"
-    assert len(_lire(_svg(f'<path d="{dehors}{meme_sens}"/>'))[0]) == 2
+    assert [len(g["contours"]) for g in _lire(_svg(f'<path d="{dehors}{meme_sens}"/>'))[0]] == [1]
+    trait = 'stroke="#f00" stroke-width="2"'  # le trait, lui, suit les deux contours
+    assert [len(g["contours"]) for g in _lire(_svg(f'<path d="{dehors}{meme_sens}" {trait}/>'))[0]] == [1, 2]
     assert [len(g["contours"]) for g in _lire(_svg(f'<path d="{dehors}{envers}"/>'))[0]] == [2]
     assert [len(g["contours"]) for g in _lire(_svg(f'<path fill-rule="evenodd" d="{dehors}{meme_sens}"/>'))[0]] == [2]
 
 
+def _entoure(contours, x, y):
+    """(tours autour du point, croisements d'une demi-droite) : règles « non nulle » et « pair-impair »."""
+    tours = croisements = 0
+    for contour in contours:
+        plat = [p[:2] for p in dessins.aplati(contour, 24)]
+        for a, b in zip(plat, plat[1:] + plat[:1]):
+            if min(a[1], b[1]) <= y < max(a[1], b[1]) and x < a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]):
+                tours += 1 if b[1] > a[1] else -1
+                croisements += 1
+    return tours, croisements
+
+
+@pytest.mark.parametrize("trace", [
+    "M50 5L79 95L3 38L97 38L21 95z",  # étoile qui se recoupe
+    "M10 10H60V60H10ZM40 40H90V90H40Z", "M10 10H50V50H10ZM10 10H50V50H10Z", "M10 10H90V90H10ZM10 10H50V50H10Z",
+    "M10 50A30 30 0 1 0 70 50A30 30 0 1 0 10 50ZM30 50A30 30 0 1 0 90 50A30 30 0 1 0 30 50Z",
+    "M10 10H90V90H10ZM20 20H80V80H20ZM30 30V60H60V30ZM35 35V55H55V35Z", "M10 10L90 90V10L10 90z",
+    "M5 5L80 60L20 90L60 10L70 80L10 40L90 30z",
+])
+def test_remplissage_non_nul_exact(trace):
+    contours = [points for points, _ in svg.tracer(trace)]
+    remplis, _ = non_zero.remplir(contours)
+    for i in range(40):
+        for j in range(40):
+            x, y = i * 2.5 + 0.61, j * 2.5 + 0.83
+            assert (_entoure(contours, x, y)[0] != 0) == (_entoure(remplis, x, y)[1] % 2 == 1), (x, y)
+
+
+def test_bouts_et_coins_par_defaut_du_svg():
+    g = _lire(_svg('<path d="M20 90L50 20L80 90" fill="none" stroke="#000" stroke-width="9"/>'))[0][0]
+    assert dessins.reglages(g) == {"bout": "plat", "jointure": "angle", "onglet": 4}
+
+
+def test_transparence_moyenne_d_un_degrade():
+    degrade = '<linearGradient id="d"><stop stop-color="red"/><stop offset="1" stop-color="red" stop-opacity="0"/></linearGradient>'
+    assert _lire(_svg(degrade + '<rect width="9" height="9" fill="url(#d)"/>'))[0][0]["fond"] == [255, 0, 0, 128]
+
+
+def test_attribut_devant_la_feuille_de_style_comme_dans_qgis():
+    style = '<style>#z{fill:#00f}.a{fill:#0f0}rect{fill:#f00}</style>'
+    dessin = _lire(_svg(style + '<rect width="9" height="9"/><rect class="a" width="9" height="9"/>'
+                        '<rect id="z" class="a" width="9" height="9"/><rect class="a" fill="darkorange" width="9" height="9"/>'))[0]
+    assert [g["fond"][:3] for g in dessin] == [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 140, 0]]
+
+
+def test_svg_sans_cadre_ni_taille_cadre_sur_son_contenu():
+    dessin, facteur, proportion, notes = _lire('<svg xmlns="http://www.w3.org/2000/svg"><rect x="5" y="5" width="40" height="90"/></svg>')
+    assert _boite(dessin[0]["contours"]) == pytest.approx([-22.2, -50, 22.2, 50]) and (facteur, proportion, notes) == (2.25, 2.25, [])
+
+
+def test_dessin_hors_du_cadre_retire_sans_message():
+    dessin, _, _, notes = _lire(_svg('<rect width="9" height="9"/><rect x="200" width="9" height="9"/><rect width="9" height="9" clip-path="url(#c)"/>'))
+    assert (len(dessin), notes) == (2, [])  # QGIS ne montre pas le deuxième, et ignore « clip-path »
+
+
+@pytest.mark.parametrize("contenu", [
+    '<path id="a" d="' + "M0 0" * 19_000 + '"/>' + '<use href="#a"/>' * 1000,
+    '<polygon id="a" points="' + " " * 800_000 + '"/>' + '<use href="#a"/>' * 1000,
+    "<style>" + "".join(f".a{i}{{fill:#000}}" for i in range(500)) + '</style>' + '<g class="a1 a2"/>' * 9000,
+    '<path d="M0 0' + "".join(f"L{i * 7919 % 100} {i * 104729 % 97}" for i in range(3000)) + 'z"/>',
+])
+def test_svg_hostile_lu_vite(contenu):
+    debut = time.perf_counter()
+    try:
+        _lire(_svg(contenu))
+    except dessins.DessinRefuse:
+        pass
+    assert time.perf_counter() - debut < 2
+
+
 @pytest.mark.parametrize("contenu, mot", [
     ("<text>a</text>", "texte"), ('<image href="file:///c:/x"/>', "image"), ('<use href="http://exemple.test/a#b"/>', "lien externe"),
-    ('<pattern id="p"/><circle r="5" fill="url(#p)"/>', "motif"), ('<circle r="5" fill="bidule"/>', "couleur"),
-    ('<linearGradient id="d"><stop stop-color="red"/></linearGradient><circle r="5" fill="url(#d)"/>', "dégradé"),
-    ('<circle r="5" clip-path="url(#c)"/>', "découpe"), ('<bidule/>', "bidule"), ('<style>a > b{fill:red}</style>', "règle"),
-    ('<line x2="5" stroke="red" stroke-dasharray="2 1"/>', "tirets"),
+    ('<pattern id="p"/><circle cx="50" cy="50" r="5" fill="url(#p)"/>', "motif"), ('<circle cx="50" cy="50" r="5" fill="bidule"/>', "couleur"),
+    ('<linearGradient id="d"><stop stop-color="red"/><stop offset="1"/></linearGradient><circle cx="50" cy="50" r="5" fill="url(#d)"/>', "dégradé"),
+    ('<circle cx="50" cy="50" r="5" mask="url(#c)"/>', "découpe"), ('<bidule/>', "bidule"), ('<style>a > b{fill:red}</style>', "règle"),
+    ('<line x1="5" y1="5" x2="9" y2="9" stroke="red" stroke-dasharray="2 1"/>', "tirets"),
+    ('<linearGradient id="d"><stop stop-opacity="0"/><stop offset="1"/></linearGradient><rect width="9" height="9" fill="url(#d)"/>', "transparence"),
+    ('<rect x="-20" width="90" height="9"/>', "dépasse"), ('<svg x="5"><rect width="9" height="9"/></svg>', "imbriqué"),
+    ('<g transform="scale(1,.2)"><circle cx="50" cy="250" r="40" fill="none" stroke="red" stroke-width="9"/></g>', "étiré"),
 ])
 def test_ce_qui_n_est_pas_repris_est_note(contenu, mot):
     notes = _lire(_svg(contenu))[3]

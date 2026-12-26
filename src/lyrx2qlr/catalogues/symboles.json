@@ -98,6 +98,8 @@
         {"nom": "couleur", "type": "couleur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidFill].color", "qgis": "color", "defaut": [0, 0, 0, 0]},
         {"nom": "couleur_contour", "type": "couleur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].color", "qgis": "outline_color", "defaut_qgis": [35, 35, 35, 255], "qgis_si": {"outline_style": "!no"}, "qgis_si_present": {"outline_style": "solid"}, "qgis_si_absent": {"outline_style": "no"}},
         {"nom": "largeur_contour", "type": "longueur", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].width", "lyrx_proportionnel": true, "qgis_zero_trait_fin": true, "qgis": "outline_width", "qgis_unite": "outline_width_unit", "qgis_si": {"outline_style": "!no"}},
+        {"nom": "extremite", "type": "liste", "liste": "extremites_ligne", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].capStyle", "qgis": "cap_style", "defaut_qgis": "carre", "qgis_si": {"outline_style": "!no"}},
+        {"nom": "jointure", "type": "liste", "liste": "jointures_ligne", "lyrx": "markerGraphics[0].symbol.symbolLayers[type=CIMSolidStroke].joinStyle", "qgis": "joinstyle", "defaut_qgis": "biseau", "qgis_si": {"outline_style": "!no"}},
         {"nom": "angle", "type": "angle", "lyrx": "rotation", "qgis": "angle", "qgis_sens": "horaire", "defaut": 0},
         {"nom": "decalage_x", "type": "longueur", "lyrx": "offsetX", "qgis": "offset", "qgis_composante": 0, "qgis_unite": "offset_unit", "qgis_decalage_tourne": {"y": "decalage_y", "angle": "angle"}},
         {"nom": "decalage_y", "type": "longueur", "lyrx": "offsetY", "qgis": "offset", "qgis_composante": 1, "qgis_facteur": -1, "qgis_unite": "offset_unit"}
@@ -113,7 +115,7 @@
         "markerGraphics": [], "respectFrame": true, "scaleSymbolsProportionally": true}},
       "qgis": {"classe": "SvgMarker", "fixe": {"scale_method": "diameter", "fixedAspectRatio": "0", "horizontal_anchor_point": "1", "vertical_anchor_point": "1", "outline_width": "0"}},
       "proprietes": [
-        {"nom": "dessin", "type": "dessin", "lyrx": "markerGraphics", "qgis": "name", "qgis_couleurs": {"fond": "color", "trait": "outline_color"}},
+        {"nom": "dessin", "type": "dessin", "lyrx": "markerGraphics", "qgis": "name", "qgis_couleurs": {"fond": "color", "trait": "outline_color"}, "qgis_epaisseur": "outline_width"},
         {"nom": "taille", "type": "longueur", "lyrx": "size", "qgis": "size", "qgis_unite": "size_unit", "defaut": 6},
         {"nom": "angle", "type": "angle", "lyrx": "rotation", "qgis": "angle", "qgis_sens": "horaire", "defaut": 0},
         {"nom": "decalage_x", "type": "longueur", "lyrx": "offsetX", "qgis": "offset", "qgis_composante": 0, "qgis_unite": "offset_unit", "qgis_decalage_tourne": {"y": "decalage_y", "angle": "angle"}},
