@@ -203,10 +203,97 @@ def test_marqueur_malforme_ne_leve_pas(catalogue, valeurs):
 
 def test_plafond_de_points_par_fichier(catalogue, monkeypatch):
     monkeypatch.setattr(marqueurs_lyrx, "MAX_POINTS_FICHIER", 12)
-    m = _marqueur(_graphique(PETIT, _aplat()))
-    couches, rapport = _lire(m, m, m, catalogue=catalogue)
-    assert [cs.type for cs in couches] == ["marqueur_vectoriel", "marqueur_vectoriel", "marqueur_simple"]
+    a, b, c = (_marqueur(_graphique(PETIT, _aplat([i, 0, 0]))) for i in range(3))
+    couches, rapport = _lire(a, b, c, a, catalogue=catalogue)  # le dernier est déjà converti : il ne compte pas deux fois
+    assert sorted(cs.type for cs in couches) == ["marqueur_simple", "marqueur_vectoriel", "marqueur_vectoriel", "marqueur_vectoriel"]
     assert any("trop de points" in x for x in _messages(rapport))
+
+
+def test_forme_repetee_par_ses_aplats(catalogue):
+    """Un aplat opaque cache les précédents ; des centaines d'aplats transparents feraient un fichier énorme."""
+    anneau = {"rings": [[[math.cos(i), math.sin(i)] for i in range(500)]]}
+    couches, rapport = _lire(_marqueur(_graphique(anneau, *[_aplat([i, 0, 0]) for i in range(200)])), catalogue=catalogue)
+    assert len(couches[0].props["dessin"]) == 1 and _messages(rapport) == []
+    voiles = [{**_aplat(), "color": {"type": "CIMRGBColor", "values": [i, 0, 0, 10]}} for i in range(200)]
+    couches, rapport = _lire(_marqueur(_graphique(anneau, *voiles)), catalogue=catalogue)
+    assert [cs.type for cs in couches] == ["marqueur_simple"] and any("trop complexe" in x for x in _messages(rapport))
+
+
+def test_marqueur_deja_converti_repris(catalogue, monkeypatch):
+    lectures = []
+    lire = dessins.analyser_cim
+    monkeypatch.setattr(dessins, "analyser_cim", lambda *a: lectures.append(1) or lire(*a))
+    m = _marqueur(_graphique(PETIT, _aplat()))
+    couches, _ = _lire(m, {**m, "enable": False}, m, catalogue=catalogue)
+    assert len(lectures) == 1 and [cs.actif for cs in couches] == [True, False, True]
+    assert couches[0].props == couches[1].props and couches[0].props is not couches[1].props
+
+
+# --- bouts, coins et épaisseur des traits -----------------------------------------------------------------------
+@pytest.mark.parametrize("bout, coin, svg_attendu", [
+    ("Butt", "Miter", ("butt", "miter")), ("Square", "Bevel", ("square", "bevel")), ("Round", "Round", ("round", "round"))])
+def test_bouts_et_coins_dans_les_deux_sens(catalogue, bout, coin, svg_attendu):
+    trait = {**_trait(0.4), "capStyle": bout, "joinStyle": coin, "miterLimit": 6}
+    ligne = {"type": "CIMMarkerGraphic", "geometry": {"paths": [[[-1, -1], [0, 1], [1, -1]]]},
+             "symbol": {"type": "CIMLineSymbol", "symbolLayers": [trait]}}
+    qlr = api.convertir(_fichier(_marqueur(ligne)), "p.lyrx", catalogue).donnees
+    dessin = base64.b64decode(_options(qlr, "SvgMarker")["name"].removeprefix("base64:")).decode()
+    assert f'stroke-linecap="{svg_attendu[0]}"' in dessin and f'stroke-linejoin="{svg_attendu[1]}"' in dessin
+    assert ('stroke-miterlimit="6"' in dessin) == (coin == "Miter")
+    relu = _retour(qlr, catalogue)["markerGraphics"][0]["symbol"]["symbolLayers"][0]
+    assert (relu["capStyle"], relu["joinStyle"]) == (bout, coin) and (coin != "Miter" or relu["miterLimit"] == 6)
+
+
+def test_coins_d_un_marqueur_simple(catalogue):
+    trait = {**_trait(1), "capStyle": "Butt", "joinStyle": "Miter"}
+    qlr = api.convertir(_fichier(_marqueur(_graphique(CARRE, trait, _aplat()))), "p.lyrx", catalogue).donnees
+    options = _options(qlr, "SimpleMarker")
+    assert (options["joinstyle"], options["cap_style"]) == ("miter", "flat")
+    relu = _retour(qlr, catalogue)["markerGraphics"][0]["symbol"]["symbolLayers"][0]
+    assert (relu["capStyle"], relu["joinStyle"]) == ("Butt", "Miter")
+
+
+@pytest.mark.parametrize("proportionnel", [True, False])
+def test_epaisseur_qui_suit_ou_non_la_taille(catalogue, proportionnel):
+    m = _marqueur(_graphique(PETIT, _trait(0.5), _aplat()), scaleSymbolsProportionally=proportionnel)
+    qlr = api.convertir(_fichier(m), "p.lyrx", catalogue).donnees
+    options = _options(qlr, "SvgMarker")
+    dessin = base64.b64decode(options["name"].removeprefix("base64:")).decode()
+    assert ("param(outline-width)" in dessin) is not proportionnel
+    if not proportionnel:
+        assert float(options["outline_width"]) == pytest.approx(0.5 * 25.4 / 72, abs=1e-4)
+    relu = _retour(qlr, catalogue)
+    assert relu["scaleSymbolsProportionally"] is proportionnel
+    if not proportionnel:
+        assert relu["markerGraphics"][0]["symbol"]["symbolLayers"][0]["width"] == pytest.approx(0.5, abs=1e-3)
+
+
+def test_pointe_d_un_coin_vif_gardee_dans_le_cadre():
+    """La pointe dépasse de bien plus d'une demi-épaisseur : le dessin est réduit pour qu'elle ne soit pas coupée."""
+    pointe = [[[-10, -40], [0, 45], [10, -40]]]
+    rond = dessins.graphique("ligne", pointe, None, [0, 0, 0, 255], 4)
+    vif = dessins.graphique("ligne", pointe, None, [0, 0, 0, 255], 4, {"jointure": "angle", "onglet": 20})
+    coupe = dessins.graphique("ligne", pointe, None, [0, 0, 0, 255], 4, {"jointure": "angle", "onglet": 4})
+    assert dessins.bornes(rond)[3] == dessins.bornes(coupe)[3] == 47
+    assert dessins.bornes(vif)[3] == pytest.approx(45 + 2 / math.sin(math.atan(10 / 85)), abs=1e-6)
+    assert dessins.normaliser([rond])[1] == 1 and dessins.normaliser([vif])[1] > 1.2
+
+
+def test_taille_nulle_ne_dessine_rien(catalogue):
+    couches, rapport = _lire(_marqueur(_graphique(PETIT, _aplat()), size=0), catalogue=catalogue)
+    assert [cs.props["taille"] for cs in couches] == [0] and _messages(rapport) == []
+
+
+@pytest.mark.parametrize("marqueur, mot", [
+    (_marqueur({**_porteur(0, 0, _caractere()), "symbol": {"type": "CIMPointSymbol", "angle": 90, "symbolLayers": [_caractere()]}}), "Angle propre"),
+    (_marqueur({**_porteur(0, 0, _caractere()), "symbol": {"type": "CIMPointSymbol", "scaleX": 0.3, "symbolLayers": [_caractere()]}}), "symbole d'un élément"),
+    (_marqueur(_porteur(0, 0, _caractere(scaleX=0.3))), "d'un caractère"), (_caractere(scaleX=2), "d'un caractère"),
+    (_marqueur({"type": "CIMMarkerGraphic", "geometry": {"x": 0, "y": 0}, "textString": "A", "symbol": {
+        "type": "CIMTextSymbol", "height": 2, "offsetX": 5, "horizontalAlignment": "Center", "verticalAlignment": "Center"}}), "Décalage d'un texte"),
+    (_marqueur(_graphique(PETIT, {"type": "CIMSolidFill", "enable": True, "color": None})), "Couleur illisible")])
+def test_reglage_d_un_element_porte_annonce(catalogue, marqueur, mot):
+    pertes = _messages(_lire(marqueur, catalogue=catalogue)[1])
+    assert len(pertes) == 1 and mot in pertes[0]
 
 
 # --- placement, taille calculée, écriture -------------------------------------------------------------------

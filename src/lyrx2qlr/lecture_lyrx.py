@@ -302,6 +302,8 @@ class LecteurLyrx:
         sl, ancrage_repris = ancre_en_decalage(sens_direct(sl))
         if not ancrage_repris:
             self.rapport.avertir(ou, "Point d'ancrage donné en part de la taille du marqueur : non repris, position à vérifier.")
+        if sl.get("type") == "CIMCharacterMarker" and sl.get("scaleX") not in (None, 0, 1):
+            self.rapport.perte(ou, "Étirement en largeur d'un caractère non repris : QGIS dessine le caractère à ses proportions.")
         entree = self.cat.couche_par_lyrx(sl)
         if entree is None:
             self.rapport.perte(ou, f"Couche de symbole « {sl.get('type')} » non convertie.",

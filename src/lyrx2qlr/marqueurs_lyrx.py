@@ -12,6 +12,8 @@ Mesuré dans ArcGIS Pro 3.7 : l'ancrage (« anchorPoint ») tourne avec le marqu
 """
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from typing import Any, Optional
 
 from . import dessins, dynamiques, images
@@ -91,10 +93,11 @@ class LecteurMarqueurs:
         self.rapport = lecteur.rapport
         self.points = 0  # points de contour lus dans tout le fichier
         self._formes: Optional[list] = None
+        self._deja: dict[str, list[CoucheSymbole]] = {}  # marqueurs convertis sans aucun message
 
     def lire(self, sl: dict, ou: str) -> list[CoucheSymbole]:
         """Couches neutres du marqueur, de la plus basse à la plus haute, avec le même placement et le même niveau."""
-        couches = self._lire(sl, ou, 0)
+        couches = self._lire_une_fois(sl, ou)
         if sl.get("markerPlacement") and couches:
             placement = self.lecteur.lire_placement(sl["markerPlacement"], ou)
             for cs in couches:
@@ -105,15 +108,32 @@ class LecteurMarqueurs:
             cs.actif = cs.actif and bool(sl.get("enable", True))
         return couches
 
+    def _lire_une_fois(self, sl: dict, ou: str) -> list[CoucheSymbole]:
+        """Le même marqueur revient souvent d'une classe à l'autre : sa conversion est reprise, dessin compris."""
+        cle = json.dumps({k: v for k, v in sl.items() if k not in ("name", "enable", "markerPlacement")})
+        if cle not in self._deja:
+            messages = len(self.rapport.entrees)
+            couches = self._lire(sl, ou, 0)
+            if len(self.rapport.entrees) != messages or '"primitiveName"' in cle:
+                return couches
+            self._deja[cle] = couches
+        return [replace(cs, props=dict(cs.props)) for cs in self._deja[cle]]
+
     def _lire(self, sl: dict, ou: str, profondeur: int) -> list[CoucheSymbole]:
         sl = sens_direct(sl)
+        if sl.get("size") == 0 and not isinstance(sl.get("size"), bool):  # rien n'est dessiné : même chose dans QGIS
+            couches = self._lire({**sl, "size": 1}, ou, profondeur)
+            for cs in couches:
+                cs.props["taille"] = 0
+            return couches
         if profondeur > MAX_PROFONDEUR:
             self.rapport.perte(ou, "Marqueurs placés les uns dans les autres trop profondément : le plus profond n'est pas converti.")
             return []
         try:
             lu = dessins.analyser_cim(sl, lambda c: self.lecteur.conv.couleur_lyrx_vers_pivot(c, ou))
             repere = _Repere(sl, lu)
-            self.points += sum(len(c) for e in lu.elements for c in e.contours)
+            self.points += sum(len(c) for e in lu.elements for c in e.contours) + sum(
+                len(c) for e in lu.elements for g in e.graphiques[1:] for c in g["contours"])  # aplats qui répètent la forme
             if self.points > MAX_POINTS_FICHIER:
                 raise dessins.DessinRefuse("trop de points dans le fichier")
             forme = self._forme_exacte(sl, lu, repere)
@@ -140,7 +160,7 @@ class LecteurMarqueurs:
         """Forme du catalogue qui donne le même dessin, ou None. Le dessin écrit par lyrx2qlr reste un dessin."""
         if len(lu.elements) != 1 or not repere.ancre_nulle or sl.get("effects"):
             return None
-        if sl.get("scaleSymbolsProportionally") and sl.get("frame") == _CADRE_ECRIT:
+        if sl.get("respectFrame") and sl.get("frame") == _CADRE_ECRIT:
             return None
         element = lu.elements[0]
         symbole = element.source.get("symbol") or {}
@@ -178,6 +198,7 @@ class LecteurMarqueurs:
                 return
             dessin, facteur = dessins.normaliser(list(pile))
             pile.clear()
+            dessin = dessins.sans_epaisseurs_fixes_melees(dessin)
             if dessin:
                 taille = round(lu.taille * lu.cote / lu.hauteur * facteur, 6)
                 couches.append(CoucheSymbole("marqueur_vectoriel", {"dessin": dessin, "taille": taille, **repere.props()}))
@@ -188,6 +209,9 @@ class LecteurMarqueurs:
                 self._perte_effet(e, ou)
             if element.contours:
                 pile += element.graphiques
+                if any(c.get("type") in ("CIMSolidFill", "CIMSolidStroke") and c.get("enable", True) and (
+                        not isinstance(c.get("color"), dict) or not c["color"].get("values")) for c in symbole.get("symbolLayers") or []):
+                    self.rapport.perte(ou, "Couleur illisible d'un élément du marqueur : non dessiné.")
                 for c in symbole.get("symbolLayers") or []:
                     for e in c.get("effects") or [] if c.get("enable", True) else []:
                         self._perte_effet(e, ou)
@@ -219,7 +243,8 @@ class LecteurMarqueurs:
                 repere.ancre_nulle and all(e.contours for e in lu.elements)):
             self.rapport.avertir(ou, "Taille du marqueur reliée à une expression : dans QGIS, la position de ses éléments "
                                      "reste celle de la taille fixe.")
-        if not sl.get("scaleSymbolsProportionally") and any(g["trait"] for e in lu.elements for g in e.graphiques):
+        if not sl.get("scaleSymbolsProportionally") and any(
+                g["trait"] and "fixe" not in g for cs in couches for g in cs.props.get("dessin") or []):
             self.rapport.avertir(ou, "Taille du marqueur reliée à une expression : dans QGIS, l'épaisseur de ses traits "
                                      "grandit avec lui.")
 
@@ -236,6 +261,10 @@ class LecteurMarqueurs:
             portees = self._texte(graphique, symbole, ou)
         else:
             portees = []
+            if symbole.get("angle"):
+                self.rapport.perte(ou, "Angle propre au symbole d'un élément du marqueur non repris : à tourner à la main.")
+            if symbole.get("scaleX") not in (None, 0, 1):
+                self.rapport.perte(ou, "Étirement en largeur du symbole d'un élément du marqueur non repris.")
             if symbole.get("haloSymbol") and symbole.get("haloSize"):
                 self.rapport.perte(ou, "Halo d'un élément du marqueur non converti.")
             for sl in reversed(symbole.get("symbolLayers") or []):
@@ -267,6 +296,10 @@ class LecteurMarqueurs:
             return []
         if (symbole.get("horizontalAlignment"), symbole.get("verticalAlignment")) != ("Center", "Center"):
             self.rapport.avertir(ou, "Caractère non centré dans un marqueur : centré dans QGIS, position à vérifier.")
+        if symbole.get("offsetX") or symbole.get("offsetY"):
+            self.rapport.perte(ou, "Décalage d'un texte dans un marqueur non repris : position à vérifier.")
+        if symbole.get("haloSymbol") and symbole.get("haloSize"):
+            self.rapport.perte(ou, "Halo d'un élément du marqueur non converti.")
         caractere = {"type": "CIMCharacterMarker", "enable": True, "characterIndex": ord(texte), "size": symbole.get("height") or 10,
                      "fontFamilyName": symbole.get("fontFamilyName"), "fontStyleName": symbole.get("fontStyleName"),
                      "rotation": symbole.get("angle") or 0, "symbol": symbole.get("symbol") or {}}
