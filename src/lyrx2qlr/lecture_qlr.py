@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Optional
 
-from . import dynamiques, regles, regles_xml, sources, svg as dessin_svg, syntaxe, xml_sur
+from . import dynamiques, equivalences_qgis, regles, regles_xml, sources, svg as dessin_svg, syntaxe, xml_sur
 from .bibliotheque_svg import TAILLE_MAX, Resolveur, est_distant, est_reseau, nom_court
 from .catalogue import Catalogue, conditions_remplies
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
@@ -244,6 +244,11 @@ class LecteurQlr:
                 rendu = self._regles_expression(r, symboles, ou)
             if rendu is not None:
                 return rendu
+        interieur = r.find("renderer-v2")
+        if t == "pointDisplacement" and interieur is not None:
+            self.rapport.perte(ou, "Déplacement de points : le symbole est repris, mais les points superposés ne sont plus écartés "
+                                   "(ArcGIS Pro n'a pas d'équivalent).")
+            return self._lire_rendu(interieur, ou)
         if pivot is None:
             nom = self.cat.rendus["non_pris_en_charge"]["qgis"].get(t, t)
             premier = next(iter(r.iter("symbol")), None)
@@ -497,13 +502,21 @@ class LecteurQlr:
             props = proprietes_couche_xml(couches_xml[0])
             if props == vide["props"]:  # exactement la couche écrite par ecriture_qlr, rien d'autre
                 return symbole  # la couche invisible écrite pour un symbole sans couche (voir ecriture_qlr)
-        for i, couche in enumerate(couches_xml):
+        a_lire = list(enumerate(couches_xml))
+        while a_lire:
+            i, couche = a_lire.pop(0)
             ou_c = f"{ou} > couche {i + 1}"
             classe = couche.get("class", "")
             props = self._noms_actuels(classe, proprietes_couche_xml(couche))
             actif = couche.get("enabled", "1") != "0"
             for effet in effets_actifs(couche) if actif else []:
                 self.rapport.perte(ou_c, f"Effet QGIS non converti sur cette couche de symbole : {effet}.", _CONSEIL_EFFET)
+            if classe in equivalences_qgis.CLASSES:
+                memes = equivalences_qgis.equivalents(
+                    couche, lambda c: self._noms_actuels(c.get("class", ""), proprietes_couche_xml(c)), self.conv, ou_c)
+                if memes is not None:
+                    a_lire[:0] = [(i, c) for c in memes]
+                    continue
             bruts = dynamiques.proprietes_qgis(couche)
             bruts.pop("angle", None)  # converti en rotation selon un champ (voir _lire_rotation)
             consommees: set[str] = set()
@@ -777,6 +790,11 @@ class LecteurQlr:
             if brut is None:
                 continue
             consommees.add(c["qgis"])
+            m = re.fullmatch(r"project_color\s*\(\s*'([^']*#([0-9A-Fa-f]{6}))'\s*\)", brut["expression"].strip())
+            if m and not brut.get("transformateur") and cs.props.get(nom) == [*bytes.fromhex(m.group(2)), 255]:
+                self.rapport.avertir(ou, f"Couleur du projet QGIS « {m.group(1)} » : le lien avec le projet n'est pas repris, la couleur "
+                                         "enregistrée dans le fichier (la même) est fixe.")
+                continue
             p = definitions.get(nom, {})
             unite = props.get(p["qgis_unite"]) if p.get("qgis_unite") else None
             try:

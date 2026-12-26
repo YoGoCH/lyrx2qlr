@@ -20,6 +20,7 @@ RACINE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RACINE / "src"))
 
 from lyrx2qlr.catalogue import Catalogue  # noqa: E402
+from lyrx2qlr.equivalences_qgis import CLASSES  # noqa: E402
 
 
 def _cles_conditions(d) -> set[str]:
@@ -75,7 +76,8 @@ def main() -> int:
                       + registre.symbolLayersForType(Qgis.SymbolType.Fill)):
         meta = registre.symbolLayerMetadata(nom)
         if nom not in connues:
-            absentes.append(f"{nom} (« {meta.visibleName()} »)")
+            suite = " : récrit avec des marqueurs quand c'est possible (equivalences_qgis.py)" if nom in CLASSES else ""
+            absentes.append(f"{nom} (« {meta.visibleName()} »){suite}")
             continue
         couche = meta.createSymbolLayer({})
         if couche is None:

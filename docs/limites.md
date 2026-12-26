@@ -54,14 +54,15 @@ Tout ce qui n'est pas converti est **écrit dans le rapport** de chaque fichier,
 
 ## Non pris en charge
 
-**Méthodes de rendu ArcGIS** : symboles proportionnels, densité de points, carte de
-chaleur, diagrammes, dictionnaire, variables visuelles de taille, de couleur ou de transparence
-selon un champ, rotation 3D ou au hasard, normalisation. La rotation selon un champ (axe Z) est
-convertie, voir « À savoir ».
+**Méthodes de rendu ArcGIS** : densité de points, carte de chaleur, diagrammes, dictionnaire, variables
+visuelles de couleur ou de transparence selon un champ, rotation 3D ou au hasard, normalisation, symboles
+proportionnels en unités de carte ou sans variable de taille. La taille selon un champ et la rotation selon
+un champ (axe Z) sont converties, voir « À savoir ».
 
 **Méthodes de rendu QGIS** : ensemble de règles dont un filtre n'est pas compris (géométrie
 `$area`, variables `@…`, tableaux, fonctions sans équivalent Arcade : seul le premier symbole est
-repris), carte de chaleur, déplacement et agrégation de points, polygones inversés, 2,5 D,
+repris), carte de chaleur, agrégation de points, déplacement de points (le symbole ou les classes sont repris,
+mais les points superposés ne sont plus écartés), polygones inversés, 2,5 D,
 entités fusionnées.
 
 **Symboles** :
@@ -131,8 +132,26 @@ requêtes de page, couches raster, couches de groupe avec effets.
   proportionnels) et l'assistant de rampe de couleurs (dégradé, continu ou discret). La première
   ligne de l'expression Arcade, `// lyrx2qlr {…}`, garde les réglages de l'assistant pour le retour
   vers QGIS. Restent signalés, non convertis : les décalages, angles de remplissage et autres
-  propriétés, une couleur calculée par une expression quelconque, une expression Arcade écrite à la
-  main sur plusieurs lignes, une taille en unités de carte.
+  propriétés, une expression Arcade écrite à la main sur plusieurs lignes, une taille en unités de carte.
+- **Couleur écrite en texte** dans un champ ou donnée par une expression : ArcGIS Pro lit `#RRVVBB`, `rgb(…)`,
+  `rgba(…)`, `cmyk(…)`, `hsl(…)`, QGIS lit `R,V,B,A` et `#RRVVBB`. L'expression écrite traduit d'une écriture à
+  l'autre. Un texte qu'ArcGIS ne comprend pas y est dessiné en noir ; QGIS peut le comprendre ou garder la couleur fixe.
+- **Couleur du projet QGIS** (`project_color('…')`) : le projet n'est pas dans le fichier. Si le nom contient le
+  code de la couleur et que le fichier garde la même, elle est reprise fixe (annoncé) ; sinon, c'est une perte.
+- **Taille selon un champ dans ArcGIS Pro** (variable visuelle, symboles proportionnels) : devient une taille
+  définie par les données. Mesuré par le dessin : linéaire entre les deux bornes, bornée au-delà, le symbole garde
+  sa taille fixe sans valeur. Dans QGIS, le décalage du marqueur, et son contour s'il grandissait, gardent leur
+  valeur fixe (annoncé). Ne sont pas convertis : plusieurs paliers de taille, une taille selon l'échelle, une
+  surface, une ligne avec tirets ou marqueurs.
+- **Rotation d'un marqueur reliée à une expression** dans ArcGIS Pro : devient une rotation selon un champ, si
+  tous les marqueurs de la couche ont la même.
+- **Filtres d'affichage d'ArcGIS Pro** présents mais coupés : sans effet sur le dessin, donc non repris.
+- **Trait à hachures, marqueur rempli et ellipse de QGIS** : récrits avec des marqueurs (même dessin), si le trait
+  est continu et si le remplissage est uni. Les hachures décalées sont comptées par QGIS sur la ligne décalée, par
+  ArcGIS Pro sur la ligne elle-même : elles glissent un peu après un angle.
+- **Grille de marqueurs de QGIS décalée** (`displacement_x`, `displacement_y`) : quatre grilles régulières qui se
+  complètent, car ArcGIS Pro ne sait décaler qu'une ligne sur deux, d'un demi-pas.
+- **Marqueurs décalés le long d'une ligne** : positif veut dire à droite dans QGIS, à gauche dans ArcGIS Pro.
 - **Trait d'épaisseur 0** dans QGIS (trait d'un pixel, pour une ligne ou le contour d'un marqueur
   simple) : ArcGIS Pro ne dessinerait rien ; il reçoit un trait de 0,75 pt (un pixel à l'écran).
 - **Marqueur au centre d'une surface trouée** : QGIS calcule le centre sans tenir compte des trous,

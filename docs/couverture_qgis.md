@@ -5,7 +5,7 @@ Produit par `outils/entrainement/couverture.py` avec QGIS 3.44.12-Solothurn. Ne 
 - **convertie** : décrite par un catalogue ;
 - **ignorée** : listée dans `ignorer.json`, perdue **sans être signalée** (à relire : certaines changent le dessin) ;
 - **non couverte** : perdue, signalée dans le rapport en « info ».
-Total : 97 convertie(s), 57 ignorée(s), 10 non couverte(s), 18 type(s) de couche absent(s).
+Total : 112 convertie(s), 60 ignorée(s), 10 non couverte(s), 17 type(s) de couche absent(s).
 
 
 ## CentroidFill (« Centroid Fill »)
@@ -46,9 +46,9 @@ Total : 97 convertie(s), 57 ignorée(s), 10 non couverte(s), 18 type(s) de couch
 
 ## RasterMarker (« Raster Image Marker »)
 
-- **convertie** (4) : `angle`, `imageFile`, `size`, `size_unit`
-- **ignorée** (7) : `fixedAspectRatio`, `horizontal_anchor_point`, `offset_map_unit_scale`, `offset_unit`, `scale_method`, `size_map_unit_scale`, `vertical_anchor_point`
-- **non couverte** (2) : `alpha`, `offset`
+- **convertie** (6) : `angle`, `imageFile`, `offset`, `offset_unit`, `size`, `size_unit`
+- **ignorée** (6) : `fixedAspectRatio`, `horizontal_anchor_point`, `offset_map_unit_scale`, `scale_method`, `size_map_unit_scale`, `vertical_anchor_point`
+- **non couverte** (1) : `alpha`
 
 ## SimpleFill (« Simple Fill »)
 
@@ -64,20 +64,26 @@ Total : 97 convertie(s), 57 ignorée(s), 10 non couverte(s), 18 type(s) de couch
 
 ## SimpleMarker (« Simple Marker »)
 
-- **convertie** (14) : `angle`, `color`, `horizontal_anchor_point`, `name`, `offset`, `offset_unit`, `outline_color`, `outline_style`, `outline_width`, `outline_width_unit`, `scale_method`, `size`, `size_unit`, `vertical_anchor_point`
-- **ignorée** (5) : `cap_style`, `joinstyle`, `offset_map_unit_scale`, `outline_width_map_unit_scale`, `size_map_unit_scale`
+- **convertie** (16) : `angle`, `cap_style`, `color`, `horizontal_anchor_point`, `joinstyle`, `name`, `offset`, `offset_unit`, `outline_color`, `outline_style`, `outline_width`, `outline_width_unit`, `scale_method`, `size`, `size_unit`, `vertical_anchor_point`
+- **ignorée** (3) : `offset_map_unit_scale`, `outline_width_map_unit_scale`, `size_map_unit_scale`
 - **non couverte** (0) : —
+
+## SvgMarker (« SVG Marker »)
+
+- **convertie** (11) : `angle`, `fixedAspectRatio`, `horizontal_anchor_point`, `name`, `offset`, `offset_unit`, `outline_width`, `scale_method`, `size`, `size_unit`, `vertical_anchor_point`
+- **ignorée** (6) : `color`, `offset_map_unit_scale`, `outline_color`, `outline_width_map_unit_scale`, `outline_width_unit`, `size_map_unit_scale`
+- **non couverte** (1) : `parameters`
 
 ## Types de couches de symboles sans équivalent dans les catalogues
 
 - AnimatedMarker (« Animated Marker »)
 - ArrowLine (« Arrow »)
-- EllipseMarker (« Ellipse Marker »)
+- EllipseMarker (« Ellipse Marker ») : récrit avec des marqueurs quand c'est possible (equivalences_qgis.py)
 - FilledLine (« Filled Line »)
-- FilledMarker (« Filled Marker »)
+- FilledMarker (« Filled Marker ») : récrit avec des marqueurs quand c'est possible (equivalences_qgis.py)
 - GeometryGenerator (« Geometry Generator »)
 - GradientFill (« Gradient Fill »)
-- HashLine (« Hashed Line »)
+- HashLine (« Hashed Line ») : récrit avec des marqueurs quand c'est possible (equivalences_qgis.py)
 - InterpolatedLine (« Interpolated Line »)
 - LinearReferencing (« Linear Referencing »)
 - Lineburst (« Lineburst »)
@@ -86,5 +92,4 @@ Total : 97 convertie(s), 57 ignorée(s), 10 non couverte(s), 18 type(s) de couch
 - RasterLine (« Raster Line »)
 - SVGFill (« SVG Fill »)
 - ShapeburstFill (« Shapeburst Fill »)
-- SvgMarker (« SVG Marker »)
 - VectorField (« Vector Field Marker »)
