@@ -367,11 +367,27 @@ class EcrivainQlr:
                 for k in ("decalage_x", "decalage_y"):
                     if k in cs.props:
                         props[k] = cs.props[k]
-                return CoucheSymbole(type="marqueur_simple", props=props, actif=cs.actif, placement=cs.placement)
+                return CoucheSymbole(type="marqueur_simple", props=props, actif=cs.actif, placement=cs.placement, niveau=cs.niveau,
+                                     dynamiques=self._dynamiques_substituees(cs, s, ou))
         if police in self.cat.polices.get("polices_esri", []):
             self.rapport.avertir(ou, f"Police « {police} » (caractère n° {code}) : police propre à ArcGIS, sans doute absente du poste QGIS.",
                                  "Installer la police, ou ajouter une substitution dans catalogues/polices.json.")
         return cs
+
+    def _dynamiques_substituees(self, cs: CoucheSymbole, substitution: dict, ou: str) -> dict:
+        """Propriétés calculées d'un caractère → celles de la forme qui le remplace."""
+        plein = substitution.get("rendu", "plein") == "plein"
+        cibles = {"couleur": ("couleur", "couleur_contour") if plein else ("couleur_contour",), "taille": ("taille",)}
+        resultat = {}
+        for nom, dyn in cs.dynamiques.items():
+            if nom not in cibles:
+                self.rapport.perte(ou, f"Propriété « {nom} » calculée pour chaque entité ({dyn.expression}) : non convertie.")
+                continue
+            if nom == "taille":
+                dyn = dynamiques.multiplier(dyn, float(substitution.get("facteur_taille", 1)))
+            for cible in cibles[nom]:
+                resultat[cible] = dyn
+        return resultat
 
     # -- étiquettes -------------------------------------------------------------
     def ecrire_etiquettes(self, classes: list[ClasseEtiquette], geometrie: str, ou: str) -> ET.Element:

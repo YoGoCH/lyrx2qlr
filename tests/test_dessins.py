@@ -277,3 +277,25 @@ def test_decalage_d_un_marqueur_tourne(catalogue, marqueur, classe):
     if classe != "SvgMarker":  # sa lecture est testée avec les SVG
         relu = _retour(qlr, catalogue)
         assert (relu["offsetX"], relu.get("offsetY", 0), relu["rotation"]) == pytest.approx((10, 0, 90), abs=0.01)
+
+
+def test_remplacement_d_un_caractere_garde_niveau_et_taille_calculee(catalogue):
+    """Un caractère remplacé par une forme perdait son niveau de dessin et ses propriétés calculées, sans rien dire."""
+    aplat = {**_aplat(), "primitiveName": "f"}
+    lettre = _caractere(fontFamilyName="ESRI Default Marker", characterIndex=33, primitiveName="m", name="haut")
+    lettre["symbol"]["symbolLayers"] = [aplat]
+    rampe = ('// lyrx2qlr {"sorte": "rampe", "val_min": 0, "val_max": 10, "arrets": [[0, [255, 0, 0, 255]], [1, [0, 0, 255, 255]]], '
+             '"discret": false, "nul": null}\nvar v = $feature.C;')
+    lyrx = json.loads(_fichier(lettre, _aplat() | {"type": "CIMSolidFill"}, primitiveOverrides=[
+        {"type": "CIMPrimitiveOverride", "primitiveName": "m", "propertyName": "Size", "valueExpressionInfo": {"expression": "$feature.T"}},
+        {"type": "CIMPrimitiveOverride", "primitiveName": "f", "propertyName": "Color", "valueExpressionInfo": {"expression": rampe}}]))
+    couche = lyrx["layerDefinitions"][0]
+    couche["renderer"]["symbol"]["symbol"]["symbolLayers"][1:] = [{**_marqueur(_graphique(CARRE, _aplat())), "name": "bas"}]
+    couche["symbolLayerDrawing"] = {"useSymbolLayerDrawing": True, "symbolLayers": [{"symbolLayerName": "haut"}, {"symbolLayerName": "bas"}]}
+    qlr = api.convertir(json.dumps(lyrx).encode(), "p.lyrx", catalogue).donnees
+    remplace = ET.fromstring(qlr).findall(".//renderer-v2/symbols/symbol/layer")[1]
+    assert remplace.get("class") == "SimpleMarker" and remplace.get("pass") == "1"
+    calculees = {o.get("name"): o for o in remplace.findall("data_defined_properties/Option/Option[@name='properties']/Option")}
+    assert set(calculees) == {"size", "fillColor", "outlineColor"}
+    expression = next(o.get("value") for o in calculees["size"].iter("Option") if o.get("name") == "expression")
+    assert "0.661" in expression  # la forme est plus petite que le caractère
