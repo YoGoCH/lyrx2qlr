@@ -1,5 +1,34 @@
 # Journal des versions
 
+## v1.14.0 — 26 décembre 2026
+
+**Les symboles.** Première de trois itérations d'amélioration, chaque étape vérifiée par dessin croisé dans
+ArcGIS Pro et QGIS, du 1:500 au canton entier.
+
+De QGIS vers ArcGIS Pro :
+
+- **Symboles SVG** : marqueurs et remplissages deviennent des marqueurs vectoriels ArcGIS, modifiables. Le
+  fichier .svg est pris dans le style s'il y est intégré, à côté du fichier converti, dans un dossier donné
+  (`--svg DOSSIER`), dans la bibliothèque de QGIS (extension) ou parmi les fichiers déposés sur la page. S'il
+  manque, un cercle ou un semis de points le remplace et la perte est annoncée avec le nom du fichier.
+- **Règle comparant un champ à un nombre entre apostrophes** (`"CODE" = '12'`) : ArcGIS ne dessinait rien
+  quand le champ est un nombre. L'expression convient maintenant aux deux types de champ.
+- **Effets de QGIS** (ombre, halo, flou…) : toujours non convertis, mais annoncés.
+
+D'ArcGIS Pro vers QGIS :
+
+- **Marqueurs composés de plusieurs dessins** : seul le premier était repris, sans message. Tous le sont, et une
+  forme inconnue devient un SVG intégré au lieu d'un cercle.
+- **Marqueurs le long du contour d'une surface** : toujours du bon côté, quel que soit le sens de saisie.
+- **Halo d'un symbole, effets d'un marqueur** : annoncés au lieu de disparaître.
+
+Dans les deux sens : angle des grilles de marqueurs et des images de remplissage, décalage d'un marqueur tourné,
+images non carrées, extrémités et jointures des traits.
+
+Le nombre de fichiers .lyrx « sans perte » baisse un peu : des pertes autrefois muettes sont maintenant comptées.
+Un cinquième du corpus est mis en réserve pour vérifier que les progrès valent sur des fichiers jamais étudiés
+([corpus.md](docs/corpus.md)).
+
 ## v1.13.3 — 18 décembre 2026
 
 - plugins.qgis.org bloquait l'extension 1.13.2 : Bandit signalait l'import de `xml.etree` dans

@@ -1,9 +1,9 @@
 {
-  "tests": 595,
+  "tests": 865,
   "lyrx": 678,
   "qgis": 715,
-  "regles": 596,
+  "regles": 616,
   "arcgis": 1009,
-  "catalogues": 14,
-  "date": "2026-12-18"
+  "catalogues": 15,
+  "date": "2026-12-26"
 }

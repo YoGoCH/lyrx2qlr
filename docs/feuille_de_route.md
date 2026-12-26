@@ -23,7 +23,14 @@ une expression Arcade When(). En v1.13.0, les propriétés « définies par les 
 reliées à une expression Arcade, et inversement. En v1.13.1, après qu'un fichier a cassé en
 dézoomant au canton, chaque validation se fait **à plusieurs échelles, du 1:500 au canton entier**
 (`ECHELLES=defaut`, voir [lot2.md](lot2.md)), et quatre écarts liés à l'échelle sont corrigés
-(échelle de référence, ordre des classes dans un niveau de symboles, marqueur sur chaque partie, découpage à l'emprise), plus le décalage absent de l'effet « Déplacer » d'ArcGIS (1 pt, pas 0). Suite possible : le décalage, et les expressions
+(échelle de référence, ordre des classes dans un niveau de symboles, marqueur sur chaque partie, découpage à l'emprise), plus le décalage absent de l'effet « Déplacer » d'ArcGIS (1 pt, pas 0).
+
+**Amélioration en trois itérations** (décidée le 26 décembre 2026) : évaluer, imaginer, corriger, tester,
+critiquer, puis validation avant chaque mise en ligne. Un cinquième du corpus reste en réserve pour juger
+les progrès ([corpus.md](corpus.md)). Itération 1, **les symboles** (v1.14.0) : symboles SVG de QGIS,
+marqueurs ArcGIS à plusieurs dessins, angles et décalages. Itération 2 : rasters, WMS, cartes de chaleur,
+sources SQL. Itération 3 : fidélité (unités de carte, règles superposées), vitesse, messages d'échec.
+Suite possible : le décalage, et les expressions
 QGIS avec `@map_scale` ou `if(…)` (à ajouter à syntaxe.py).
 
 Ordre conseillé : **3 et 4** tout de suite (aucune dépendance), **2** juste après, **1** en
@@ -50,7 +57,7 @@ trouvés et corrigés ; aucun ne se voyait sans ArcGIS.
 GeoPackage fabriqués à partir des symbologies. Six défauts de plus corrigés (unités de carte,
 décalages de contours et de hachures, catégorie NULL, courbes de Bézier, images repeintes).
 Principale différence restante : les formes de marqueur ArcGIS libres (flèches, pictogrammes),
-qui deviennent un carré dans QGIS ; piste, les écrire en SVG intégré.
+qui devenaient un cercle dans QGIS : écrites en SVG intégré depuis la v1.14.0.
 
 **16 novembre 2026 : sources de données gardées** (prochaine version). Coche « Garder la source
 de données », cochée par défaut : un .qlr sur un GeoPackage ou une base Oracle, PostgreSQL ou

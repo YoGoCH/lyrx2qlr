@@ -2,6 +2,17 @@
   "_doc": "Nouveautés affichées sur la page. Textes écrits à la main (la plus récente en tête) ; « ajouts » est calculé par outils/nouveautes.py.",
   "versions": [
     {
+      "version": "1.14.0",
+      "date": "2026-12-26",
+      "fr": "Les symboles et remplissages SVG de QGIS deviennent de vrais marqueurs ArcGIS Pro (déposez aussi les fichiers .svg), et les marqueurs ArcGIS composés de plusieurs dessins arrivent entiers dans QGIS.",
+      "en": "QGIS SVG markers and fills become real ArcGIS Pro markers (drop the .svg files too), and ArcGIS markers made of several drawings now reach QGIS complete.",
+      "ajouts": {
+        "modele": 0,
+        "catalogues": 288,
+        "regles": 20
+      }
+    },
+    {
       "version": "1.13.1",
       "date": "2026-12-15",
       "fr": "Essayé du 1:500 au canton entier : les symboles d'une couche QGIS ne rétrécissent plus en dézoomant sur une carte ArcGIS Pro qui a une échelle de référence.",
