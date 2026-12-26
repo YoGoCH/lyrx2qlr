@@ -393,6 +393,36 @@ def _txt_arcade(v: str) -> str:
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 
+_NOMBRE_ENTIER_OU_DECIMAL = re.compile(r"-?\d{1,30}(?:\.\d{1,30})?")
+
+
+def _nombre_simple(texte: str) -> str:
+    """« 007 » → « 7 », « 7.50 » → « 7.5 »."""
+    entier, _, decimales = texte.lstrip("-").partition(".")
+    decimales = decimales.rstrip("0")
+    corps = (entier.lstrip("0") or "0") + ("." + decimales if decimales else "")
+    return "-" + corps if texte.startswith("-") and corps != "0" else corps
+
+
+def _valeur_nombre(n) -> Optional[str]:
+    """Nombre écrit tel quel (7, -7) ou en texte ('7', '007') → sa forme simple ; sinon None."""
+    texte = n[1] if n[0] in ("txt", "num") else "-" + n[1][1] if n[0] == "moins" and n[1][0] == "num" else None
+    return _nombre_simple(texte) if texte is not None and _NOMBRE_ENTIER_OU_DECIMAL.fullmatch(texte) else None
+
+
+def _jumeau(n):
+    """Le même nombre dans l'autre type : '7' → 7 et 7 → '7' ; None si la valeur n'est pas un nombre.
+
+    QGIS convertit quand il compare un champ à une valeur ; Arcade non : « 7 == "7" » y est faux. Le type
+    du champ n'étant pas dans le fichier, on compare aux deux : une seule des comparaisons peut être vraie."""
+    valeur = _valeur_nombre(n)
+    if valeur is None:
+        return None
+    if n[0] != "txt":
+        return ("txt", valeur)
+    return ("moins", ("num", valeur[1:])) if valeur.startswith("-") else ("num", valeur)
+
+
 def _champ_arcade(nom: str) -> str:
     return f"$feature.{nom}" if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nom) else "$feature[" + _txt_arcade(nom) + "]"
 
@@ -463,11 +493,14 @@ class Arcade:
             return "-" + self.ecrire(n[1])
         if s == "bin":
             op = {"AND": "&&", "OR": "||", "=": "==", "<>": "!="}.get(n[1].upper(), n[1])
+            if op in ("==", "!="):
+                return self._egalite(op, n[2], n[3])
             return f"{self.ecrire(n[2])} {op} {self.ecrire(n[3])}"
         if s == "concat":
             return "Concatenate([" + ", ".join(self.ecrire(x) for x in n[1]) + "])"
         if s == "dans":
-            corps = f"Includes([{', '.join(self.ecrire(x) for x in n[2])}], {self.ecrire(n[1])})"
+            valeurs = [y for x in n[2] for y in (x, _jumeau(x) if n[1][0] == "champ" else None) if y is not None]
+            corps = f"Includes([{', '.join(self.ecrire(x) for x in valeurs)}], {self.ecrire(n[1])})"
             return ("!" if n[3] else "") + corps
         if s == "estnul":
             return ("!" if n[2] else "") + f"IsEmpty({self.ecrire(n[1])})"
@@ -482,6 +515,15 @@ class Arcade:
             return "When(" + ", ".join(args) + ")"
         raise ErreurSyntaxe(f"nœud « {s} »")
 
+    def _egalite(self, op: str, a, b) -> str:
+        """Égalité ; un champ comparé à un nombre l'est aussi à ce nombre écrit dans l'autre type (voir _jumeau)."""
+        simple = f"{self.ecrire(a)} {op} {self.ecrire(b)}"
+        autre = _jumeau(b) if a[0] == "champ" else _jumeau(a) if b[0] == "champ" else None
+        if autre is None:
+            return simple
+        double = f"{self.ecrire(a)} {op} {self.ecrire(autre)}" if a[0] == "champ" else f"{self.ecrire(autre)} {op} {self.ecrire(b)}"
+        return f"({simple} {'||' if op == '==' else '&&'} {double})"
+
     def _comme(self, x, motif: str) -> str:
         coeur = motif.strip("%")
         if "%" in coeur or "_" in coeur or not coeur:
@@ -493,7 +535,7 @@ class Arcade:
             return f"Find({_txt_arcade(coeur)}, {self.ecrire(x)}) == 0"
         if debut:
             return f"Right({self.ecrire(x)}, {len(coeur)}) == {_txt_arcade(coeur)}"
-        return f"{self.ecrire(x)} == {_txt_arcade(coeur)}"
+        return self._egalite("==", x, ("txt", coeur))
 
     def _appel(self, nom: str, args: list) -> str:
         if nom == "substr" and len(args) in (2, 3):
@@ -516,14 +558,15 @@ class Arcade:
         if s in ("txt", "num", "bool", "nul", "champ"):
             return n
         if s == "par":
-            return ("par", self._qgis(n[1]))
+            egalite = _egalite_double(n[1])
+            return self._qgis(egalite) if egalite is not None else ("par", self._qgis(n[1]))
         if s == "moins":
             return ("moins", self._qgis(n[1]))
         if s == "liste":
             raise ErreurSyntaxe("liste")
         if s == "non":
             x = n[1]
-            interieur = x[1] if x[0] == "par" else x
+            interieur = x[1] if x[0] == "par" and _egalite_double(x) is None else x
             q = self._qgis(interieur)
             if q[0] == "dans" and x[0] != "par":
                 return ("dans", q[1], q[2], not q[3])
@@ -569,7 +612,10 @@ class Arcade:
             sinon = None if args[-1][0] == "nul" else self._qgis(args[-1])
             return ("cas", paires, sinon)
         if nom == "Includes" and len(args) == 2 and args[0][0] == "liste":
-            return ("dans", self._qgis(args[1]), [self._qgis(x) for x in args[0][1]], False)
+            valeurs = args[0][1]
+            if args[1][0] == "champ":  # le jumeau écrit à côté de chaque nombre
+                valeurs = _sans_jumeaux(valeurs)
+            return ("dans", self._qgis(args[1]), [self._qgis(x) for x in valeurs], False)
         if nom == "IsEmpty" and len(args) == 1:
             return ("estnul", self._qgis(args[0]), False)
         if nom == "Concatenate" and len(args) == 1 and args[0][0] == "liste" and len(args[0][1]) >= 2:
@@ -586,6 +632,27 @@ class Arcade:
         if nom in self.vers_qgis:
             return ("appel", self.vers_qgis[nom], [self._qgis(x) for x in args])
         raise ErreurSyntaxe(f"fonction Arcade « {nom} »")
+
+
+def _egalite_double(n):
+    """« f == "7" || f == 7 » → « f = '7' » (et « f != "7" && f != 7 »), écrits par _egalite ; sinon None."""
+    if n[0] != "bin" or n[1] not in ("OR", "AND") or n[2][0] != "bin" or n[3][0] != "bin":
+        return None
+    a, b, op = n[2], n[3], "=" if n[1] == "OR" else "<>"
+    if a[1] != op or b[1] != op:
+        return None
+    for champ, valeur in ((2, 3), (3, 2)):
+        if a[champ][0] == "champ" and a[champ] == b[champ] and _jumeau(a[valeur]) == b[valeur]:
+            return a
+    return None
+
+
+def _sans_jumeaux(valeurs: list) -> list:
+    sortie, i = [], 0
+    while i < len(valeurs):
+        sortie.append(valeurs[i])
+        i += 2 if i + 1 < len(valeurs) and _jumeau(valeurs[i]) == valeurs[i + 1] else 1
+    return sortie
 
 
 def _simple(texte: str) -> bool:

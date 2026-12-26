@@ -469,13 +469,23 @@ def test_etiquettes_activees_sans_regle(catalogue):
 
 
 @pytest.mark.parametrize("qgis, arcade", [
-    ('"a" = 1 AND ("b" <> \'x\' OR "c" IS NOT NULL)', '$feature.a == 1 && ($feature.b != "x" || !IsEmpty($feature.c))'),
+    ('"a" = 1 AND ("b" <> \'x\' OR "c" IS NOT NULL)', '($feature.a == 1 || $feature.a == "1") && ($feature.b != "x" || !IsEmpty($feature.c))'),
     ('"code" NOT IN (\'A\', \'B\')', '!Includes(["A", "B"], $feature.code)'),
     ('substr("artcode", 1, 3) = \'510\'', 'Mid($feature.artcode, 0, 3) == "510"'),
     ('lower("nom") LIKE \'abc%\'', 'Find("abc", Lower($feature.nom)) == 0'),
     ('"nom" LIKE \'%rue\'', 'Right($feature.nom, 3) == "rue"'),
     ('NOT "x" = \'l\'\'eau\'', '!($feature.x == "l\'eau")'),
     ('CASE WHEN "n" > 10 THEN \'grand\' ELSE \'petit\' END', 'When($feature.n > 10, "grand", "petit")'),
+    # QGIS convertit champ et valeur avant de comparer, Arcade jamais : comparer au nombre ET au texte
+    ('"code" = \'706020500\'', '($feature.code == "706020500" || $feature.code == 706020500)'),
+    ('"code" = \'007\'', '($feature.code == "007" || $feature.code == 7)'),
+    ('"code" <> -7.50', '($feature.code != -7.50 && $feature.code != "-7.5")'),
+    ('NOT "code" = \'7\'', '!(($feature.code == "7" || $feature.code == 7))'),
+    ('"code" IN (\'7\', \'x\', 8)', 'Includes(["7", 7, "x", 8, "8"], $feature.code)'),
+    ('"code" NOT IN (\'7\')', '!Includes(["7", 7], $feature.code)'),
+    ('"code" = \'7\' OR "code" = 7', '($feature.code == "7" || $feature.code == 7) || ($feature.code == 7 || $feature.code == "7")'),
+    ('"code" > \'10\'', '$feature.code > "10"'),  # < et > convertissent dans les deux langages
+    ('substr("code", 1, 1) = \'7\'', 'Mid($feature.code, 0, 1) == "7"'),
     ('"nom de champ" || \' \' || "b"', 'Concatenate([$feature["nom de champ"], " ", $feature.b])'),
 ])
 def test_conditions_qgis_arcade_aller_retour(catalogue, qgis, arcade):
