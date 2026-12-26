@@ -76,6 +76,17 @@ l'analyse avec `--local`.
 .\outils\py.ps1 outils\entrainement\qualite.py
 ```
 
+**La réserve (26 décembre 2026).** Environ un fichier sur cinq est mis de côté : 120 .lyrx et 90 fichiers
+QGIS. On ne les regarde pas pendant qu'on améliore le modèle (`--jeu travail`), puis on mesure le résultat
+sur eux seuls (`--jeu reserve`). Un progrès qui n'existe que sur les fichiers étudiés se voit ainsi tout de
+suite. Le tri se fait par provenance entière, car les fichiers d'un même producteur se ressemblent.
+Sans option, l'analyse porte sur tout le corpus.
+
+| v1.13.3, sans perte | Travail | Réserve |
+|---|---|---|
+| .lyrx | 318 sur 495 (64 %) | 75 sur 120 (63 %) |
+| QGIS | 425 sur 582 (73 %) | 73 sur 90 (81 %) |
+
 `chercher` garde au plus 15 fichiers par dépôt, pour la variété, et épingle chaque adresse sur un
 commit. La recherche de code de GitHub est limitée à 10 demandes par minute : une demande refusée
 (« rate limit ») est simplement sautée, relancer plus tard. `telecharger` raccourcit les chemins trop
