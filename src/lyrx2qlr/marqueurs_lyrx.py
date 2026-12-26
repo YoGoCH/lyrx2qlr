@@ -112,12 +112,17 @@ class LecteurMarqueurs:
         """Le même marqueur revient souvent d'une classe à l'autre : sa conversion est reprise, dessin compris."""
         cle = json.dumps({k: v for k, v in sl.items() if k not in ("name", "enable", "markerPlacement")})
         if cle not in self._deja:
-            messages = len(self.rapport.entrees)
+            messages = self._messages()
             couches = self._lire(sl, ou, 0)
-            if len(self.rapport.entrees) != messages or '"primitiveName"' in cle:
+            if not couches and self._messages() == messages:
+                self.rapport.info(ou, "Marqueur ArcGIS sans aucun dessin (ni forme, ni texte) : la couche n'est pas reprise.")
+            if self._messages() != messages or '"primitiveName"' in cle:
                 return couches
             self._deja[cle] = couches
         return [replace(cs, props=dict(cs.props)) for cs in self._deja[cle]]
+
+    def _messages(self) -> int:
+        return sum(e.nombre for e in self.rapport.entrees)  # répétitions comprises
 
     def _lire(self, sl: dict, ou: str, profondeur: int) -> list[CoucheSymbole]:
         sl = sens_direct(sl)

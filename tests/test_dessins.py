@@ -229,6 +229,14 @@ def test_marqueur_deja_converti_repris(catalogue, monkeypatch):
     assert couches[0].props == couches[1].props and couches[0].props is not couches[1].props
 
 
+def test_marqueur_vide_annonce_et_messages_comptes(catalogue):
+    couches, rapport = _lire(_marqueur(), catalogue=catalogue)
+    assert couches == [] and any("sans aucun dessin" in m for m in _messages(rapport, "info"))
+    m = _marqueur(_graphique(PETIT, _aplat()), effects=[{"type": "CIMGeometricEffectWave"}])
+    _, rapport = _lire(*[m] * 5, catalogue=catalogue)
+    assert [e.nombre for e in rapport.entrees if "Effet géométrique" in e.message] == [5]
+
+
 # --- bouts, coins et épaisseur des traits -----------------------------------------------------------------------
 @pytest.mark.parametrize("bout, coin, svg_attendu", [
     ("Butt", "Miter", ("butt", "miter")), ("Square", "Bevel", ("square", "bevel")), ("Round", "Round", ("round", "round"))])
