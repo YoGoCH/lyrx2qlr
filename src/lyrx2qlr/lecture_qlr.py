@@ -171,6 +171,9 @@ class LecteurQlr:
             couche.opacite = 1.0
         if ml.find("datasource") is not None:
             couche.source, couche.filtre = self.lire_source(ml.findtext("datasource") or "", ml.findtext("provider") or "", ou)
+            code = re.fullmatch(r"EPSG:(\d+)", (ml.findtext("srs/spatialrefsys/authid") or "").strip())
+            if code and couche.source.requete:  # la couche de requête ArcGIS a besoin du système de coordonnées
+                couche.source.connexion.setdefault("srid", code.group(1))
         for a in ml.iter("alias"):
             if a.get("field") and a.get("name") and a.get("name") != a.get("field"):
                 couche.alias[a.get("field")] = a.get("name")

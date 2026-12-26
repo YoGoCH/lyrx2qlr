@@ -15,7 +15,8 @@ Tout ce qui n'est pas converti est **écrit dans le rapport** de chaque fichier,
   visibilité, placement de base ; plusieurs classes d'étiquettes (règles dans QGIS).
 - Couche : nom, visibilité, transparence, échelles de visibilité, filtre de définition,
   alias des champs, champ d'affichage.
-- Sources : shapefile, géodatabase fichier, GeoPackage, et bases **Oracle**, **PostgreSQL**
+- Sources : shapefile, géodatabase fichier, GeoPackage, SQLite, points X et Y d'un texte,
+  services d'entités, et bases **Oracle**, **PostgreSQL**
   et **SQL Server** (connexions SDE d'ArcGIS ⇄ fournisseurs `oracle`, `postgres`, `mssql` de
   QGIS). Avec la coche « Garder la source de données » (cochée par défaut ; `--sans-source`
   en ligne de commande), le fichier produit pointe sur les mêmes données et s'ouvre
@@ -44,8 +45,17 @@ Tout ce qui n'est pas converti est **écrit dans le rapport** de chaque fichier,
   met dans le rapport la raison donnée par Windows. Pour vérifier à la main, dans la console
   Python de QGIS : `'oracle' in QgsProviderRegistry.instance().providerList()`.
 - Les autres bases (SAP HANA, Db2, Teradata…) restent « à reconnecter ».
-- Une couche QGIS sur une **requête SQL** (`table=(SELECT …)`) reste « à reconnecter » dans
-  ArcGIS Pro : la refaire avec « Ajouter des données » > « Couche de requête ».
+- **Couches de requête SQL** : une requête qui ne lit qu'une table (avec ou sans `WHERE`) devient
+  cette table et un filtre. Les autres sont gardées telles quelles (GeoPackage, SQLite, PostgreSQL,
+  Oracle) ; avec SQL Server, elles restent « à reconnecter ». Une requête qui contient un mot de
+  passe n'est pas gardée. Essayé dans ArcGIS Pro sur GeoPackage et SQLite seulement.
+- **Services d'entités** (`FeatureService` ⇄ `arcgisfeatureserver`) : adresse et numéro de couche,
+  sans identifiant ni jeton. Non essayé sur un vrai service.
+- **Points X et Y d'un texte** (`.csv`, `.txt`) : virgule, ou tabulation pour `.txt` et `.tsv` ; les
+  autres séparateurs (point-virgule) sont à reprendre dans ArcGIS Pro.
+- **Sources sans équivalent**, annoncées : données en mémoire, couche virtuelle, fichier en ligne ou
+  dans une archive, GeoJSON, GML, GeoParquet, géodatabase mobile.
+- **Jointure d'ArcGIS** : la couche lit la table principale ; la jointure est à refaire dans QGIS.
 - La colonne de géométrie, la clé et le système de coordonnées d'une table de base ne sont pas
   écrits dans le .lyrx : ArcGIS Pro les retrouve lui-même.
 - **À vérifier au travail** (pas d'accès à une base Oracle sur le poste de développement) :

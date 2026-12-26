@@ -189,6 +189,8 @@ class Source:
     # Base de données : clés neutres de catalogues/sources.json (hote, port, base, utilisateur,
     # authentification, schema, table, colonne_geometrie, cle, srid).
     connexion: dict[str, str] = field(default_factory=dict)
+    # Couche de requête : le texte SQL, quand il fait plus que lire une table (requetes.py).
+    requete: Optional[str] = None
 
 
 @dataclass

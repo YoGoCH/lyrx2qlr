@@ -96,9 +96,12 @@ class LecteurLyrx:
         couche.echelle_min = float(c["minScale"]) if c.get("minScale") else None
         couche.echelle_max = float(c["maxScale"]) if c.get("maxScale") else None
         table = c.get("featureTable") or {}
-        couche.source = self.lire_source(table.get("dataConnection") or {}, ou)
-        if table.get("definitionExpression"):
-            couche.filtre = self.conv.expr.vers_qgis(table["definitionExpression"], "SQL", ou + " > requête de définition")
+        couche.source, condition = self.lire_source(table.get("dataConnection") or {}, ou)
+        definition = table.get("definitionExpression")
+        if condition:  # WHERE d'une couche de requête : un filtre de plus
+            definition = f"({condition}) AND ({definition})" if definition else condition
+        if definition:
+            couche.filtre = self.conv.expr.vers_qgis(definition, "SQL", ou + " > requête de définition")
         couche.champ_affichage = table.get("displayField")
         for fd in table.get("fieldDescriptions") or []:
             if fd.get("alias") and fd.get("fieldName") and fd["alias"] != fd["fieldName"]:
@@ -190,7 +193,7 @@ class LecteurLyrx:
                 return g
         return "inconnu"
 
-    def lire_source(self, dc: dict, ou: str) -> Source:
+    def lire_source(self, dc: dict, ou: str) -> tuple[Source, Optional[str]]:
         return sources.lire_lyrx(self.cat, self.rapport, dc, ou)
 
     # -- rendu -----------------------------------------------------------------

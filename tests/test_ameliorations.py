@@ -427,16 +427,14 @@ def test_classe_ouverte_inf_par_arcgis(catalogue):
     assert b'upper="inf"' in api.ecrire(relu, ".qlr", catalogue)
 
 
-def test_requete_sql_comme_table_a_reconnecter(catalogue):
+def test_requete_sql_simple_devient_la_table(catalogue):
     qlr = ('<qlr><maplayers><maplayer type="vector" geometry="Point"><id>c1</id><layername>obs</layername>'
            '<provider>postgres</provider><datasource>dbname=\'base\' host=serveur.exemple port=5432 key=\'id\' '
            'table="( SELECT * FROM sig.observations )" (geom) sql=</datasource></maplayer></maplayers></qlr>')
     rapport = Rapport()
     doc = api.lire(qlr.encode(), "x.qlr", catalogue, rapport)
     s = doc.couches[0].source
-    assert s.a_reconnecter and s.jeu == "observations"
-    assert any("Requête SQL" in e.message for e in rapport.entrees)
-
+    assert not s.a_reconnecter and s.jeu == "sig.observations" and s.requete is None
 
 def test_authentification_base_sans_utilisateur_gardee(catalogue):
     from lyrx2qlr.modele import Source

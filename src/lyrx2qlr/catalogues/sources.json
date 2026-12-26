@@ -13,11 +13,16 @@
   ],
   "sources": [
     {"pivot": "shapefile", "lyrx": {"workspaceFactory": "Shapefile"}, "qgis": {"fournisseur": "ogr", "motif": "{dossier}/{jeu}.shp"}, "extension_jeu": ".shp"},
-    {"pivot": "filegdb", "lyrx": {"workspaceFactory": "FileGDB"}, "qgis": {"fournisseur": "ogr", "motif": "{dossier}|layername={jeu}"}, "si_dossier": ".gdb"},
-    {"pivot": "geopackage", "lyrx": {"workspaceFactory": "Sql"}, "qgis": {"fournisseur": "ogr", "motif": "{dossier}|layername={jeu}"}, "si_dossier": ".gpkg", "prefixe_jeu_lyrx": "main."},
+    {"pivot": "filegdb", "lyrx": {"workspaceFactory": "FileGDB"}, "qgis": {"fournisseur": "ogr", "motif": "{dossier}|layername={jeu}"}, "si_dossier": [".gdb"]},
+    {"pivot": "geopackage", "lyrx": {"workspaceFactory": "Sql"}, "qgis": {"fournisseur": "ogr", "motif": "{dossier}|layername={jeu}"}, "si_dossier": [".gpkg"], "extensions_base": [".gpkg"], "prefixe_jeu_lyrx": "main.", "requete": {"cle": "fid", "geometrie": "geom", "stockage": 11}},
+    {"pivot": "sqlite", "lyrx": {"workspaceFactory": "Sql"}, "qgis": {"fournisseur": "ogr", "motif": "{dossier}|layername={jeu}"}, "si_dossier": [".sqlite", ".db"], "extensions_base": [".sqlite", ".db"], "prefixe_jeu_lyrx": "main.", "prefixe_ecrit": "main.", "requete": {"cle": "ogc_fid", "geometrie": "GEOMETRY", "stockage": 11}},
+    {"pivot": "texte", "lyrx": {"workspaceFactory": "DelimitedTextFile"}, "qgis": {"fournisseur": "delimitedtext"}, "texte": true},
+    {"pivot": "service_entites", "lyrx": {"workspaceFactory": "FeatureService"}, "qgis": {"fournisseur": "arcgisfeatureserver"}, "service": true},
+    {"pivot": "memoire", "lyrx": {"workspaceFactory": "InMemoryDB"}, "qgis": null, "memoire": true},
     {"pivot": "oracle", "lyrx": {"workspaceFactory": "SDE"}, "qgis": {"fournisseur": "oracle"},
      "base": {
        "si": {"DBCLIENT": "oracle"},
+       "requetes_qgis": true,
        "serveur": "oracle",
        "cles_lyrx": {"USER": "utilisateur", "AUTHENTICATION_MODE": "authentification", "VERSION": "version"},
        "jeu_lyrx": "{schema}.{table}",
@@ -30,6 +35,7 @@
     {"pivot": "postgresql", "lyrx": {"workspaceFactory": "SDE"}, "qgis": {"fournisseur": "postgres"},
      "base": {
        "si": {"DBCLIENT": "postgresql"},
+       "requetes_qgis": true,
        "serveur": "virgule",
        "cles_lyrx": {"DATABASE": "base", "USER": "utilisateur", "AUTHENTICATION_MODE": "authentification", "VERSION": "version"},
        "jeu_lyrx": "{base}.{schema}.{table}",
@@ -54,5 +60,13 @@
   "authentification": {"_doc": "AUTHENTICATION_MODE d'ArcGIS → valeur neutre.", "DBMS": "base", "OSA": "systeme"},
   "moteurs_instance": {"_doc": "Anciens .lyrx sans DBCLIENT : début de INSTANCE (en minuscules) → DBCLIENT. Le serveur est alors la suite de INSTANCE (« sde:sqlserver:serveur », « sde:oracle11g:alias », « sde:oracle$alias »), sinon SERVER.",
                        "sde:oracle": "oracle", "sde:postgresql": "postgresql", "sde:sqlserver": "sqlserver"},
+  "fabriques_fichier_base": ["SQLite", "Sql"],
+  "colonnes_geometrie_usuelles": ["geom", "geometry", "shape", "the_geom", "wkb_geometry"],
+  "non_reliables": [
+    {"fournisseur": "memory", "avertissement": "Source temporaire de QGIS (couche en mémoire) : rien à relier. L'enregistrer dans un fichier avec QGIS, puis convertir de nouveau."},
+    {"fournisseur": "virtual", "avertissement": "Couche virtuelle QGIS : ArcGIS Pro ne la connaît pas. L'exporter en GeoPackage, puis définir la source dans ArcGIS Pro."},
+    {"fournisseur": "ogr", "motif": "^\\s*(?:/vsi|[a-z]{2,}://)", "avertissement": "Fichier en ligne ou dans une archive : ArcGIS Pro ne l'ouvre pas à cette adresse. Le télécharger et l'extraire, puis définir la source dans ArcGIS Pro."},
+    {"fournisseur": "ogr", "motif": "\\.(?:geojson|json|gml|fgb|parquet|kml|gpx)(?:\\||$)", "avertissement": "Format de fichier qu'ArcGIS Pro n'ouvre pas directement (GeoJSON, GML, GeoParquet…) : le convertir, puis définir la source dans ArcGIS Pro."}
+  ],
   "dossier_defaut": "."
 }
