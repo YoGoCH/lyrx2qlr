@@ -7,9 +7,11 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .echecs import avant_lecture
 from .api import convertir_fichier, lister_fichiers
 from .bibliotheque_svg import dans_les_dossiers
 from .catalogue import Catalogue, ErreurCatalogue
+from .traduction import traduire
 
 
 def principal(arguments: list[str] | None = None) -> int:
@@ -44,6 +46,11 @@ def principal(arguments: list[str] | None = None) -> int:
         print("Catalogues valides.")
         return 0
     fichiers = lister_fichiers(a.entrees)
+    for e in a.entrees:  # un fichier donné par son nom qu'on ne sait pas convertir : dire pourquoi
+        if Path(e).is_file() and Path(e) not in fichiers:
+            with open(e, "rb") as f:
+                phrase = avant_lecture(f.read(16), e)
+            print(f"{Path(e).name} : {traduire(phrase, a.langue)}", file=sys.stderr)
     if not fichiers:
         p.print_usage()
         print("Aucun fichier .lyrx, .qlr ou .qml trouvé.", file=sys.stderr)

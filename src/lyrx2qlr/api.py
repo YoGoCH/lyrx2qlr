@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
+from . import echecs
 from .bibliotheque_svg import Resolveur, a_la_suite, dans_les_dossiers
 from .catalogue import Catalogue, catalogue_defaut
 from .ecriture_lyrx import EcrivainLyrx
@@ -73,14 +74,21 @@ def convertir(donnees: bytes, nom_fichier: str, catalogue: Optional[Catalogue] =
     réduit au nom du jeu de données, à reconnecter.
     svg : voir lire()."""
     rapport = Rapport(fichier=nom_fichier)
+
+    def echec(phrase: str) -> Resultat:
+        rapport.perte("fichier", f"Conversion impossible : {phrase}")
+        return Resultat(nom_fichier, None, None, rapport, erreur=phrase)
+
     try:
+        obstacle = echecs.avant_lecture(donnees, nom_fichier)
+        if obstacle:
+            return echec(obstacle)
         ext, ext_sortie = sens_conversion(nom_fichier)
         rapport.sens = f"{ext} → {ext_sortie}"
         doc = lire(donnees, nom_fichier, catalogue, rapport, svg)
         if not doc.couches:
             # Un fichier sans couche ne s'ouvre pas dans ArcGIS (relecture du lot 2) : on n'en produit pas.
-            erreur = "aucune couche d'entités vectorielles à convertir (couches raster ou autres non prises en charge)"
-            return Resultat(nom_fichier, None, None, rapport, erreur=erreur)
+            return echec(echecs.sans_couche(nom_fichier))
         if not garder_source:
             for couche in doc.couches:
                 anonymiser(couche)
@@ -88,8 +96,7 @@ def convertir(donnees: bytes, nom_fichier: str, catalogue: Optional[Catalogue] =
         sortie = ecrire(doc, ext_sortie, catalogue, rapport)
         return Resultat(nom_fichier, str(Path(nom_fichier).with_suffix(ext_sortie).name), sortie, rapport)
     except Exception as e:  # le rapport doit toujours revenir à l'utilisateur
-        rapport.perte("fichier", f"Conversion impossible : {e}")
-        return Resultat(nom_fichier, None, None, rapport, erreur=str(e))
+        return echec(echecs.illisible(e, nom_fichier) or str(e))
 
 
 def convertir_fichier(chemin: str | Path, dossier_sortie: Optional[str | Path] = None,

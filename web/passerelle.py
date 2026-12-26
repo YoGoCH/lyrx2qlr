@@ -10,6 +10,7 @@ sys.path.insert(0, "/coeur")
 from lyrx2qlr import __version__, api  # noqa: E402
 from lyrx2qlr.bibliotheque_svg import en_memoire, noms_manquants  # noqa: E402
 from lyrx2qlr.catalogue import Catalogue  # noqa: E402
+from lyrx2qlr.traduction import traduire  # noqa: E402
 
 _CATALOGUE = Catalogue.charger()
 
@@ -40,6 +41,7 @@ def convertir(fichiers, garder_source=True, langue="fr"):
             "sortie": r.nom_sortie,
             "reussi": r.reussi,
             "erreur": r.erreur,
+            "erreur_en": traduire(r.erreur, "en"),
             "resume": r.rapport.resume,
             "pertes": r.rapport.compter("perte"),
             "avertissements": r.rapport.compter("avertissement"),

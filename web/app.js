@@ -54,12 +54,14 @@ function verifier(r) {
   return r;
 }
 
+const convertible = nom => /\.(lyrx|qlr|qml)$/i.test(nom);
+
 // compter : faux quand on ne fait que reconvertir les mêmes fichiers avec de nouveaux symboles .svg
 async function convertir(fichiers, compter = true) {
   const tous = [...fichiers];
   const symboles = tous.filter(f => /\.svg$/i.test(f.name));
   symboles.forEach(f => svgDeposes.set(f.name.toLowerCase(), f));
-  fichiers = tous.filter(f => /\.(lyrx|qlr|qml)$/i.test(f.name));
+  fichiers = tous.filter(f => !/\.svg$/i.test(f.name));  // un autre format : le cœur dit quoi faire
   if (!fichiers.length) {
     if (!symboles.length) dire("aucun-fichier", {}, "erreur");
     else if (derniersFichiers) return convertir(derniersFichiers, false);
@@ -72,14 +74,16 @@ async function convertir(fichiers, compter = true) {
   // Un SVG de plus de 1 Mo est refusé par le cœur : inutile d'en lire davantage
   const lus = [...fichiers, ...svgDeposes.values()];
   const entrees = await Promise.all(lus.map(async f => [f.name,
-    new Uint8Array(await (/\.svg$/i.test(f.name) ? f.slice(0, 1000001) : f).arrayBuffer())]));
+    // d'un fichier qui ne se convertit pas (archive, .lyr…), les premiers octets suffisent
+    new Uint8Array(await (/\.svg$/i.test(f.name) ? f.slice(0, 1000001) : convertible(f.name) ? f : f.slice(0, 16)).arrayBuffer())]));
   const reponse = passerelle.convertir(entrees, document.getElementById("garder-source").checked, I.langue);
   const [zip, json, donnees] = reponse.toJs();
   reponse.destroy();
   archive = zip;
   dernier = [JSON.parse(json), donnees];
   afficher(...dernier);
-  if (compter && window.LYRX2QLR_COMPTER) window.LYRX2QLR_COMPTER(dernier[0].length, dernier[0].filter(r => r.reussi).length);
+  const comptes = dernier[0].filter(r => convertible(r.entree));
+  if (compter && comptes.length && window.LYRX2QLR_COMPTER) window.LYRX2QLR_COMPTER(comptes.length, comptes.filter(r => r.reussi).length);
 }
 
 const NIVEAUX = ["perte", "avertissement", "info"];
@@ -132,7 +136,7 @@ function afficher(resultats, donnees) {
     titre.textContent = r.reussi ? `${r.entree} → ${r.sortie}` : r.entree;
     const bilan = document.createElement("span");
     bilan.className = "resume";
-    bilan.textContent = r.reussi ? resume(r) : I.t("echec", { erreur: r.erreur || I.t("conversion-impossible") });
+    bilan.textContent = r.reussi ? resume(r) : I.t("echec", { erreur: (I.langue === "en" ? r.erreur_en : r.erreur) || I.t("conversion-impossible") });
     tete.append(titre, bilan);
     if (r.reussi) {
       const b = document.createElement("button");
@@ -142,7 +146,7 @@ function afficher(resultats, donnees) {
       tete.append(b);
     }
     const original = (derniersFichiers || []).find(f => f.name === r.entree);
-    const aCorriger = !r.reussi || r.pertes;
+    const aCorriger = convertible(r.entree) && (!r.reussi || r.pertes);
     if (original && window.Contribuer && !aCorriger) {
       const c = document.createElement("button");
       c.type = "button";
