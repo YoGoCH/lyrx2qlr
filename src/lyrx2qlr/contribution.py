@@ -7,6 +7,8 @@ Le colis est un ZIP préparé sur le poste de l'utilisateur (page web, plus tard
     notre_resultat/<nom>        ce que lyrx2qlr produit à partir du fichier de départ
     rapports/<nom>.txt          le rapport de cette conversion
 
+Les fichiers .svg d'un style QGIS ne partent pas : contribution.json les nomme (conversion > svg_manquants).
+
 Rien n'est envoyé ici : ce module ne fait que préparer le colis. L'envoi est un geste séparé du
 visiteur, après avoir vu l'aperçu.
 """
@@ -21,6 +23,7 @@ import zipfile
 from typing import Iterable, Optional
 
 from . import __version__, api
+from .bibliotheque_svg import noms_manquants
 from .catalogue import Catalogue
 from .confidentialite import nettoyer, nettoyer_octets
 
@@ -128,7 +131,9 @@ def preparer(infos: dict, fichiers: Iterable[tuple[str, bytes]], catalogue: Opti
             r = api.convertir(dict((n, p) for n, p, _ in recus)[depart], depart, catalogue, True)
             conversion = {"entree": depart, "sortie": r.nom_sortie, "reussi": r.reussi, "erreur": r.erreur,
                           "resume": r.rapport.resume, "pertes": r.rapport.compter("perte"),
-                          "avertissements": r.rapport.compter("avertissement")}
+                          "avertissements": r.rapport.compter("avertissement"),
+                          # Les .svg ne font pas partie du colis : on nomme ceux que le fichier demande
+                          "svg_manquants": noms_manquants(r.rapport)}
             if r.reussi:
                 z.writestr(f"notre_resultat/{r.nom_sortie}", r.donnees)
             z.writestr(f"rapports/{depart}.txt", r.rapport.en_texte())
