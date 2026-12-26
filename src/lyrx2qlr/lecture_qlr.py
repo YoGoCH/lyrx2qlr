@@ -564,7 +564,7 @@ class LecteurQlr:
             pas_y = largeur_carreau
             try:
                 dessin, facteur, proportion = self._dessiner_svg(nom, fond, trait, largeur / largeur_carreau, ou)
-                pas_y = round(largeur_carreau * proportion, 6)
+                pas_y = round(max(largeur_carreau * proportion, 0.5), 6)  # un pas quasi nul bloquerait le dessin
                 cs = CoucheSymbole(type="marqueur_vectoriel",
                                    props={"dessin": dessin, "taille": round(largeur_carreau * facteur, 6), "angle": angle})
                 self.rapport.info(ou, "Remplissage SVG écrit en grille de marqueurs dessinés (ArcGIS Pro n'a pas de "
