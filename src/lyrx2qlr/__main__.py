@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .api import convertir_fichier, lister_fichiers
+from .bibliotheque_svg import dans_les_dossiers
 from .catalogue import Catalogue, ErreurCatalogue
 
 
@@ -22,6 +23,9 @@ def principal(arguments: list[str] | None = None) -> int:
     p.add_argument("-o", "--sortie", help="dossier où écrire les résultats (par défaut : à côté de chaque fichier)")
     p.add_argument("-c", "--catalogues", action="append", default=[],
                    help="dossier de catalogues complémentaires (prioritaires sur ceux du paquet) ; répétable")
+    p.add_argument("--svg", action="append", default=[], metavar="DOSSIER",
+                   help="dossier où chercher les symboles SVG nommés par un fichier QGIS (après le dossier du fichier "
+                        "converti) ; répétable, par exemple avec le dossier « svg » de QGIS")
     p.add_argument("-r", "--rapport", choices=["texte", "json", "aucun"], default="texte", help="forme du rapport affiché")
     p.add_argument("--sans-source", action="store_true",
                    help="ne garde pas la source de données (seul le nom du jeu reste, à reconnecter) ; "
@@ -44,6 +48,11 @@ def principal(arguments: list[str] | None = None) -> int:
         p.print_usage()
         print("Aucun fichier .lyrx, .qlr ou .qml trouvé.", file=sys.stderr)
         return 1
+    for d in a.svg:
+        if not Path(d).is_dir():
+            print(f"--svg : « {d} » n'est pas un dossier.", file=sys.stderr)
+            return 2
+    svg = dans_les_dossiers(a.svg)
     echecs = 0
     rapports = []
     for f in fichiers:
@@ -51,7 +60,7 @@ def principal(arguments: list[str] | None = None) -> int:
         if sortie and len(a.entrees) == 1 and Path(a.entrees[0]).is_dir():
             # garder l'arborescence des sous-dossiers
             sortie = Path(a.sortie) / f.parent.relative_to(Path(a.entrees[0]))
-        r = convertir_fichier(f, sortie, cat, garder_source=not a.sans_source)
+        r = convertir_fichier(f, sortie, cat, garder_source=not a.sans_source, svg=svg)
         echecs += 0 if r.reussi else 1
         if a.rapport == "texte":
             print(r.rapport.en_texte(a.langue))
