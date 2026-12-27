@@ -4,7 +4,7 @@
     "« rendus » : colorizer ArcGIS → sorte neutre. « Classes » : bornes hautes ; « valeurs » : une couleur par valeur de pixel ; « etirement » : une bande et une rampe ; « rvb » : trois bandes.",
     "« reechantillonnage » : la première ligne qui convient sert à l'écriture. « etirements » : façon de calculer les bornes (type CIM, « limits » de QGIS).",
     "« fusion » : mode de fusion de la couche (numéro QGIS). « sources » : {dossier} et {jeu} comme dans sources.json.",
-    "« parametres_secrets » : paramètres d'adresse jamais recopiés (clés, jetons, mots de passe), comparés sans les majuscules."
+    "« parametres_secrets » : paramètres d'adresse jamais recopiés (clés, jetons, mots de passe), comparés sans les majuscules ni les tirets ; « morceaux_secrets » : un nom qui contient un de ces mots l'est aussi (toutes les sources, voir adresses.py)."
   ],
   "rendus": {
     "CIMRasterUniqueValueColorizer": "valeurs",
@@ -41,5 +41,6 @@
   "projection_service": "EPSG:3857",
   "projection_service_proj4": "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs",
   "tuiles": {"{z}": "{level}", "{x}": "{col}", "{y}": "{row}"},
-  "parametres_secrets": ["token", "access_token", "accesstoken", "apikey", "api_key", "api-key", "key", "password", "passwd", "pwd", "pass", "user", "username", "login", "secret", "signature", "sig", "auth", "authkey", "subscription-key"]
+  "parametres_secrets": ["token", "access_token", "accesstoken", "apikey", "api_key", "api-key", "key", "password", "passwd", "pwd", "pass", "user", "username", "login", "secret", "signature", "sig", "auth", "authkey", "authcfg", "subscription-key", "appid", "ticket", "sid", "session", "sessionid", "jwt", "bearer", "code"],
+  "morceaux_secrets": ["token", "secret", "password", "passwd", "pwd", "apikey", "appkey", "accesskey", "subscriptionkey", "credential", "signature"]
 }

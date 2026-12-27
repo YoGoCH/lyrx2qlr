@@ -9,7 +9,7 @@ import re
 import xml.etree.ElementTree as ET  # nosec B405
 from typing import Any, Optional
 
-from . import rampes
+from . import adresses, rampes
 from .modele import ClasseRaster, Couche, RenduRaster, Source
 from .proprietes import Convertisseur
 
@@ -97,26 +97,38 @@ def commun_vers_qgis(conv: Convertisseur, couche: Couche, ident: str, fournisseu
 # == source =====================================================================
 def _source_lyrx(conv: Convertisseur, dc: Any, ou: str) -> Source:
     dc = dc if isinstance(dc, dict) else {}
-    jeu = dc.get("dataset") or None
+    jeu = str(dc.get("dataset") or "") or None
     if str(jeu or "").lstrip().startswith("<"):  # description XML d'un calcul, à la place d'un nom de fichier
         conv.rapport.perte(ou + " > source", "Raster calculé par une fonction d'ArcGIS Pro (pente, découpe…) : source à reconnecter dans QGIS.",
                            "Enregistrer le résultat dans un fichier (« Exporter le raster ») et y raccorder la couche.")
         return Source(a_reconnecter=True)
+    m = re.search(r"(?:^|;)\s*DATABASE=([^;]*)", dc.get("workspaceConnectionString") or "", re.I)
+    dossier = m.group(1).strip() if m else ""
+    if any(adresses.nettoyer_adresse(conv.cat, x) != x.strip() for x in (jeu or "", dossier)):
+        conv.rapport.perte(ou + " > source", "Identifiant, clé ou jeton placé dans l'adresse de la source : jamais recopié, source à reconnecter.")
+        return Source(jeu=_nom_de_fichier(conv, jeu), a_reconnecter=True)
     ligne = next((s for s in conv.cat.raster["sources"] if s["lyrx"] == dc.get("workspaceFactory")), None)
     if dc.get("type") != "CIMStandardDataConnection" or ligne is None or not jeu:
-        conv.rapport.avertir(ou + " > source", "Source du raster absente du fichier ou non prise en charge : à reconnecter dans QGIS.")
+        conv.rapport.perte(ou + " > source", "Source du raster absente du fichier ou non prise en charge : à reconnecter dans QGIS.")
         return Source(jeu=jeu, a_reconnecter=True)
-    m = re.search(r"(?:^|;)\s*DATABASE=([^;]*)", dc.get("workspaceConnectionString") or "", re.I)
-    dossier = (m.group(1).strip() if m else "").replace("\\", "/").rstrip("/") or "."
+    dossier = dossier.replace("\\", "/").rstrip("/") or "."
     if ligne["pivot"] == "raster_fichier":
         dossier, _, jeu = f"{dossier}/{jeu}".replace("\\", "/").rpartition("/")
-    if re.match(r"/vsi|[a-z][a-z0-9+.-]+:", dossier, re.I) or re.search(r"[|:]", jeu):
-        conv.rapport.avertir(ou + " > source", "Source du raster absente du fichier ou non prise en charge : à reconnecter dans QGIS.")
+    if re.match(r"/vsi|[a-z][a-z0-9+.-]+:", dossier, re.I) or re.search(r"[|:?]", jeu):
+        conv.rapport.perte(ou + " > source", "Source du raster absente du fichier ou non prise en charge : à reconnecter dans QGIS.")
         return Source(jeu=jeu, a_reconnecter=True)
     return Source(type=ligne["pivot"], dossier=dossier, jeu=jeu)
 
 
+def _nom_de_fichier(conv: Convertisseur, jeu: Optional[str]) -> Optional[str]:
+    return re.split(r"[?;]", adresses.nettoyer_adresse(conv.cat, jeu or ""))[0].replace("\\", "/").rpartition("/")[2] or None
+
+
 def _source_qgis(conv: Convertisseur, chemin: str, fournisseur: str, ou: str) -> Source:
+    propre, _ = adresses.nettoyer_source(conv.cat, chemin, fournisseur or "gdal")
+    if propre != chemin.strip():
+        conv.rapport.perte(ou + " > source", "Identifiant, clé ou jeton placé dans l'adresse de la source : jamais recopié, source à reconnecter.")
+        return Source(a_reconnecter=True)
     chemin, _, options = chemin.partition("|")
     chemin = chemin.replace("\\", "/")
     if options:
@@ -125,10 +137,10 @@ def _source_qgis(conv: Convertisseur, chemin: str, fournisseur: str, ou: str) ->
         m = re.fullmatch(r'OpenFileGDB:(?:"([^"]+?)/?"|(.+?\.gdb)/?):([^:"]+)', chemin, re.I)
         if m:
             return Source(type="raster_filegdb", dossier=m.group(1) or m.group(2), jeu=m.group(3))
-        m = re.fullmatch(r"(?:(.*)/)?([^/:]+)", chemin)
+        m = re.fullmatch(r"(?:(.*)/)?([^/:?]+)", chemin)
         if m and not re.match(r"/vsi|[a-z][a-z0-9+.-]+:", chemin, re.I):
             return Source(type="raster_fichier", dossier=m.group(1) or ".", jeu=m.group(2))
-    conv.rapport.avertir(ou + " > source", f"Source de raster QGIS « {fournisseur} » non prise en charge : à reconnecter dans ArcGIS Pro.")
+    conv.rapport.perte(ou + " > source", f"Source de raster QGIS « {fournisseur} » non prise en charge : à reconnecter dans ArcGIS Pro.")
     return Source(a_reconnecter=True)
 
 

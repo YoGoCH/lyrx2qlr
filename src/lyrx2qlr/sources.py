@@ -12,7 +12,7 @@ import re
 from typing import Optional
 from urllib.parse import quote, unquote
 
-from . import requetes
+from . import adresses, requetes
 from .catalogue import Catalogue
 from .modele import Couche, Source
 from .rapport import Rapport
@@ -89,7 +89,7 @@ def _srid_defaut(cat: Catalogue) -> Optional[str]:
 
 # == serveur (DB_CONNECTION_PROPERTIES d'ArcGIS) ================================
 def _serveur_vers_neutre(forme: str, texte: str) -> dict[str, str]:
-    texte = (texte or "").strip()
+    texte = (texte or "").strip().rpartition("@")[2]  # « moi/x@serveur » : jamais les identifiants
     if forme == "oracle":
         # alias TNS (« ma_base ») ou connexion directe (« hote:port/service », « //hote/service »)
         m = re.fullmatch(r"/*([^/:]+)(?::(\d+))?/(.+)", texte)
@@ -115,6 +115,9 @@ def _decouper_jeu(forme: str, jeu: str) -> dict[str, str]:
     return dict(zip(noms[len(noms) - len(parties):], parties))
 
 
+_SECRET_RETIRE = "Identifiant, clé ou jeton placé dans l'adresse de la source : jamais recopié, source à reconnecter."
+
+
 # == lecture ====================================================================
 def _completer_ancienne_chaine(cat: Catalogue, chaine: dict[str, str]) -> dict[str, str]:
     """Anciens .lyrx : pas de DBCLIENT ni de DB_CONNECTION_PROPERTIES, le moteur et le serveur sont dans
@@ -135,6 +138,18 @@ def _completer_ancienne_chaine(cat: Catalogue, chaine: dict[str, str]) -> dict[s
     return chaine
 
 
+def _source_a_secret(cat: Catalogue, rapport: Rapport, dc: dict, source: Source, ou: str) -> bool:
+    """Fichier désigné par une adresse avec identifiants ou jeton : source abandonnée, sans rien en recopier."""
+    base = lire_chaine_arcgis(dc.get("workspaceConnectionString") or "").get("DATABASE", "")
+    jeu = str(source.jeu or "")
+    if all(adresses.nettoyer_adresse(cat, x) == x.strip() for x in (base, jeu)):
+        return False
+    source.jeu = re.split(r"[?;]", adresses.nettoyer_adresse(cat, jeu))[0].replace("\\", "/").rpartition("/")[2] or None
+    source.a_reconnecter = True
+    rapport.perte(ou + " > source", _SECRET_RETIRE)
+    return True
+
+
 def lire_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> tuple[Source, Optional[str]]:
     """Source d'une couche .lyrx et, pour une couche de requête, la condition WHERE à reprendre en filtre
     (texte SQL, à traduire comme une requête de définition)."""
@@ -144,7 +159,7 @@ def lire_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> tuple[Sour
     if genre == "CIMXYEventDataConnection":
         return _lire_xy_lyrx(cat, rapport, dc, ou), None
     if genre == "CIMRelQueryTableDataConnection" and dc.get("sourceTable"):
-        autre = (dc.get("destinationTable") or {}).get("dataset", "?")
+        autre = adresses.nettoyer_adresse(cat, str((dc.get("destinationTable") or {}).get("dataset", "?")))
         rapport.perte(ou + " > source", f"Jointure avec la table « {autre} » non convertie : la couche lit la table principale seule. "
                                         "Refaire la jointure dans QGIS (propriétés de la couche, « Jointures ») ; une symbologie "
                                         "sur un champ joint ne s'affiche qu'après.")
@@ -156,6 +171,8 @@ def lire_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> tuple[Sour
         source.a_reconnecter = True
         return source, None
     source.jeu = dc.get("dataset")
+    if _source_a_secret(cat, rapport, dc, source, ou):
+        return source, None
     chaine = _completer_ancienne_chaine(cat, lire_chaine_arcgis(dc.get("workspaceConnectionString") or ""))
     candidates = [s for s in cat.sources["sources"] if s["lyrx"].get("workspaceFactory") == fabrique]
     entree = next((s for s in candidates if all(chaine.get(k, "").lower() == v.lower()
@@ -180,12 +197,12 @@ def lire_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> tuple[Sour
                                         "dans un fichier avec ArcGIS Pro, puis convertir de nouveau.")
         return source, None
     if entree.get("service"):
-        return _lire_service_lyrx(rapport, chaine, source, ou), None
+        return _lire_service_lyrx(cat, rapport, chaine, source, ou), None
     if entree.get("secrete"):
         source.a_reconnecter = True
-        rapport.avertir(ou + " > source", f"Base de données « {chaine.get('DBCLIENT', '?')} » non prise en charge : "
-                                          f"source à reconnecter dans le logiciel cible. Jeu de données : « {source.jeu} ».",
-                        "Ajouter le moteur dans catalogues/sources.json (« base »).")
+        rapport.perte(ou + " > source", f"Base de données « {chaine.get('DBCLIENT', '?')} » non prise en charge : "
+                                        f"source à reconnecter dans le logiciel cible. Jeu de données : « {source.jeu} ».",
+                      "Ajouter le moteur dans catalogues/sources.json (« base »).")
         return source, None
     if entree.get("base"):
         return _lire_base_lyrx(cat, rapport, entree, chaine, source, ou), None
@@ -199,8 +216,13 @@ def lire_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> tuple[Sour
     return source, None
 
 
-def _lire_service_lyrx(rapport: Rapport, chaine: dict, source: Source, ou: str) -> Source:
-    url = requetes.adresse_service(chaine.get("URL", ""))
+def _adresse_service(cat: Catalogue, url: str) -> str:
+    """Adresse d'un service réduite à « protocole://serveur/chemin »."""
+    return re.split(r"[?;#]", adresses.nettoyer_adresse(cat, url))[0].rstrip("/")
+
+
+def _lire_service_lyrx(cat: Catalogue, rapport: Rapport, chaine: dict, source: Source, ou: str) -> Source:
+    url = _adresse_service(cat, chaine.get("URL", ""))
     couche = str(source.jeu or "").strip()
     if not url.lower().startswith(("http://", "https://")) or not couche.isdigit():
         source.a_reconnecter = True
@@ -215,6 +237,8 @@ def _lire_service_lyrx(rapport: Rapport, chaine: dict, source: Source, ou: str) 
 def _lire_xy_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> Source:
     table = dc.get("xYEventTableDataConnection") or dc.get("xyEventTableDataConnection") or {}
     source = Source(jeu=table.get("dataset"))
+    if _source_a_secret(cat, rapport, table, source, ou):
+        return source
     x, y = dc.get("xFieldName"), dc.get("yFieldName")
     if table.get("workspaceFactory") != "DelimitedTextFile" or not (x and y and source.jeu):
         source.a_reconnecter = True
@@ -232,8 +256,7 @@ def _lire_xy_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> Source
 
 
 def _lire_requete_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> tuple[Source, Optional[str]]:
-    brute = (dc.get("sqlQuery") or "").strip()
-    requete = requetes.sans_secrets(brute)
+    requete = (dc.get("sqlQuery") or "").strip()
     chaine = _completer_ancienne_chaine(cat, lire_chaine_arcgis(dc.get("workspaceConnectionString") or ""))
     lecture = requetes.simple(requete)
     if dc.get("workspaceFactory") == "SDE":
@@ -242,8 +265,8 @@ def _lire_requete_lyrx(cat: Catalogue, rapport: Rapport, dc: dict, ou: str) -> t
     else:
         entree = _fichier_entree(cat, chaine.get("DATABASE", ""))
     jeu = requetes.premiere_table(requete)
-    # Une requête dont un secret a été retiré ne donnerait plus le même résultat : elle n'est pas gardée.
-    if not requete or requete != brute or entree is None or (
+    # Une requête n'est jamais modifiée : si elle porte un secret de connexion, elle n'est pas gardée.
+    if not requete or adresses.requete_secrete(cat, requete) or entree is None or (
             lecture is None and entree.get("base") and not entree["base"].get("requetes_qgis")):
         rapport.perte(ou + " > source", f"Couche de requête SQL que l'outil ne relie pas : à refaire dans QGIS (« Gestionnaire "
                                         f"de bases de données », « Fenêtre SQL »). Table lue : « {jeu} ».")
@@ -298,7 +321,12 @@ def _lire_base_lyrx(cat: Catalogue, rapport: Rapport, entree: dict, chaine: dict
 
 def lire_qgis(cat: Catalogue, rapport: Rapport, datasource: str, fournisseur: str, ou: str) -> tuple[Source, Optional[str]]:
     # Mot de passe, jeton et identifiants d'adresse web ne restent ni dans le modèle ni dans les messages.
-    datasource = requetes.sans_secrets(datasource)
+    brute = (datasource or "").strip()
+    datasource, sqls = adresses.nettoyer_source(cat, brute, fournisseur)
+    if any(adresses.requete_secrete(cat, x) for x in sqls):
+        rapport.perte(ou + " > source", "Filtre ou requête SQL qui contient un mot de passe ou un jeton de connexion : "
+                                        "jamais recopié, source à reconnecter.")
+        return Source(a_reconnecter=True), None
     source = Source(fournisseur_qgis=fournisseur, chemin_qgis=datasource)
     for entree in cat.sources["sources"]:
         q = entree.get("qgis")
@@ -311,6 +339,7 @@ def lire_qgis(cat: Catalogue, rapport: Rapport, datasource: str, fournisseur: st
         if resultat is not None:
             return resultat
     filtre = None
+    datasource_nettoyee = datasource != brute
     m = re.search(r"\|subset=(.*)$", datasource, re.S)
     if m:
         filtre = m.group(1)
@@ -327,6 +356,10 @@ def lire_qgis(cat: Catalogue, rapport: Rapport, datasource: str, fournisseur: st
             requete = filtre if filtre and re.match(r"(?i)\s*select\b", filtre) else None
             if requete and not entree.get("extensions_base"):
                 break
+            if datasource_nettoyee:
+                source.a_reconnecter, source.jeu = True, m.group("jeu").partition("?")[0]
+                rapport.perte(ou + " > source", _SECRET_RETIRE)
+                return source, filtre
             source.type = entree["pivot"]
             source.dossier = re.sub(r"^\./(?=\.\./)", "", m.group("dossier") or ".")  # « ./../x » et « ../x » : le même dossier
             source.jeu = m.group("jeu")
@@ -342,10 +375,11 @@ def lire_qgis(cat: Catalogue, rapport: Rapport, datasource: str, fournisseur: st
     cas = next((c for c in cat.sources.get("non_reliables", [])
                 if c["fournisseur"] == fournisseur and re.search(c.get("motif", ""), adresse, re.I)), None)
     if cas:
-        rapport.avertir(ou + " > source", cas["avertissement"])
+        rapport.perte(ou + " > source", cas["message"])
     else:
-        rapport.avertir(ou + " > source", f"Source QGIS « {fournisseur} » non reconnue ({datasource[:60]}) : à reconnecter dans ArcGIS Pro.",
-                        "Ajouter le cas dans catalogues/sources.json.")
+        rapport.perte(ou + " > source", f"Source QGIS « {fournisseur} » non reconnue ({adresses.montrer(cat, datasource)[:60]}) : "
+                                        "à reconnecter dans ArcGIS Pro.",
+                      "Ajouter le cas dans catalogues/sources.json.")
     return source, filtre
 
 
@@ -370,7 +404,7 @@ def _sans_options_ogr(adresse: str) -> str:
 
 def _lire_service_qgis(cat: Catalogue, rapport: Rapport, datasource: str, source: Source, ou: str):
     m = re.search(r"\burl='([^']*)'", datasource)
-    u = re.fullmatch(r"(https?://.+)/(\d+)", requetes.adresse_service(m.group(1)) if m else "", re.I)
+    u = re.fullmatch(r"(https?://.+)/(\d+)", _adresse_service(cat, m.group(1)) if m else "", re.I)
     if not u:
         return None
     source.type = "service_entites"
@@ -404,8 +438,8 @@ def _lire_texte_qgis(cat: Catalogue, rapport: Rapport, datasource: str, source: 
     if not (lisible and p.get("xField") and p.get("yField") and nom.lower().endswith((".csv", ".txt", ".tsv", ".tab"))):
         source.a_reconnecter = True
         source.jeu = nom or None
-        rapport.avertir(ou + " > source", "Table de texte sans colonnes X et Y, ou avec un séparateur ou des réglages "
-                                          "qu'ArcGIS Pro ne lit pas : à ajouter dans ArcGIS Pro (« Table XY vers points »).")
+        rapport.perte(ou + " > source", "Table de texte sans colonnes X et Y, ou avec un séparateur ou des réglages "
+                                        "qu'ArcGIS Pro ne lit pas : à ajouter dans ArcGIS Pro (« Table XY vers points »).")
         return source, p.get("subset") or None
     source.type, source.dossier, source.jeu = "texte", dossier or ".", nom
     m = re.fullmatch(r"(?i)epsg:(\d+)", p.get("crs", ""))
@@ -432,7 +466,7 @@ def _lire_base_qgis(cat: Catalogue, rapport: Rapport, entree: dict, datasource: 
             requete = None
     if not (table or requete):
         source.a_reconnecter = True
-        rapport.avertir(ou + " > source", f"Adresse QGIS « {entree['qgis']['fournisseur']} » sans table : à reconnecter dans ArcGIS Pro.")
+        rapport.perte(ou + " > source", f"Adresse QGIS « {entree['qgis']['fournisseur']} » sans table : à reconnecter dans ArcGIS Pro.")
         return source, sql
     source.requete = requete
     c: dict[str, str] = {}

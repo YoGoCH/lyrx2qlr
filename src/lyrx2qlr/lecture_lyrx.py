@@ -5,7 +5,7 @@ import json
 import re
 from typing import Any, Optional
 
-from . import chaleur, chemins, dynamiques, groupes, raster, services, sources, variables_lyrx
+from . import adresses, chaleur, chemins, dynamiques, groupes, raster, services, sources, variables_lyrx
 from .catalogue import Catalogue
 from .marqueurs_lyrx import LecteurMarqueurs, ancre_en_decalage, sens_direct
 from .modele import (Classe, ClasseEtiquette, Couche, CoucheSymbole, Document, Placement, Rendu,
@@ -112,6 +112,10 @@ class LecteurLyrx:
         table = c.get("featureTable") or {}
         couche.source, condition = self.lire_source(table.get("dataConnection") or {}, ou)
         definition = table.get("definitionExpression")
+        if adresses.requete_secrete(self.cat, definition):
+            self.rapport.perte(ou + " > source", "Filtre ou requête SQL qui contient un mot de passe ou un jeton de connexion : "
+                                                 "jamais recopié, source à reconnecter.")
+            couche.source, condition, definition = Source(jeu=couche.source.jeu, a_reconnecter=True), None, None
         if condition:  # WHERE d'une couche de requête : un filtre de plus
             definition = f"({condition}) AND ({definition})" if definition else condition
         if definition:

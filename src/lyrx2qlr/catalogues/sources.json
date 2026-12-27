@@ -63,10 +63,10 @@
   "fabriques_fichier_base": ["SQLite", "Sql"],
   "colonnes_geometrie_usuelles": ["geom", "geometry", "shape", "the_geom", "wkb_geometry"],
   "non_reliables": [
-    {"fournisseur": "memory", "avertissement": "Source temporaire de QGIS (couche en mémoire) : rien à relier. L'enregistrer dans un fichier avec QGIS, puis convertir de nouveau."},
-    {"fournisseur": "virtual", "avertissement": "Couche virtuelle QGIS : ArcGIS Pro ne la connaît pas. L'exporter en GeoPackage, puis définir la source dans ArcGIS Pro."},
-    {"fournisseur": "ogr", "motif": "^\\s*(?:/vsi|[a-z]{2,}://)", "avertissement": "Fichier en ligne ou dans une archive : ArcGIS Pro ne l'ouvre pas à cette adresse. Le télécharger et l'extraire, puis définir la source dans ArcGIS Pro."},
-    {"fournisseur": "ogr", "motif": "\\.(?:geojson|json|gml|fgb|parquet|kml|gpx)(?:\\||$)", "avertissement": "Format de fichier qu'ArcGIS Pro n'ouvre pas directement (GeoJSON, GML, GeoParquet…) : le convertir, puis définir la source dans ArcGIS Pro."}
+    {"fournisseur": "memory", "message": "Source temporaire de QGIS (couche en mémoire) : rien à relier. L'enregistrer dans un fichier avec QGIS, puis convertir de nouveau."},
+    {"fournisseur": "virtual", "message": "Couche virtuelle QGIS : ArcGIS Pro ne la connaît pas. L'exporter en GeoPackage, puis définir la source dans ArcGIS Pro."},
+    {"fournisseur": "ogr", "motif": "^\\s*(?:/vsi|[a-z]{2,}://)", "message": "Fichier en ligne ou dans une archive : ArcGIS Pro ne l'ouvre pas à cette adresse. Le télécharger et l'extraire, puis définir la source dans ArcGIS Pro."},
+    {"fournisseur": "ogr", "motif": "\\.(?:geojson|json|gml|fgb|parquet|kml|gpx)(?:\\||$)", "message": "Format de fichier qu'ArcGIS Pro n'ouvre pas directement (GeoJSON, GML, GeoParquet…) : le convertir, puis définir la source dans ArcGIS Pro."}
   ],
   "dossier_defaut": "."
 }

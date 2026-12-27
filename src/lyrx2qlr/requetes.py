@@ -1,38 +1,14 @@
 """Requêtes SQL (couches de requête), services web et texte délimité : de quoi les reconnaître dans les
-deux formats, sans jamais recopier un secret.
+deux formats. Les adresses et les secrets sont dans adresses.py.
 
 - Couche de requête ArcGIS (CIMSqlQueryDataConnection) ⇄ « table=(SELECT …) » d'une base QGIS, ou
   « |subset=SELECT … » d'un fichier GeoPackage / SQLite. Une requête « simple » (des colonnes d'une
   seule table, avec ou sans WHERE) devient la table elle-même et un filtre.
-- Adresses : identifiants, mots de passe et jetons retirés avant tout usage.
 """
 from __future__ import annotations
 
 import re
 from typing import Optional
-
-# == secrets ====================================================================
-_URL_IDENTIFIANTS = re.compile(r"(\b[a-z][a-z0-9+.-]*://)[^/@\s\"'<>|]+@", re.I)
-# Paramètres d'une adresse web (après « ? » ou « & ») ; « key= » seul d'une base QGIS n'est pas concerné.
-_URL_PARAMETRES = re.compile(r"([?&;])(?:token|access_token|apikey|api_key|key|sig|signature|password|pwd|user|username|"
-                             r"client_secret|authkey|authcfg)=[^&;\s'\"|]*", re.I)
-_MOT_DE_PASSE = re.compile(r"""\s*\b(?:password|passwd|pwd|token|access_token|secret)\s*=\s*"""
-                           r"""(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|[^\s;|&'"]*)""", re.I)
-_OCI = re.compile(r"\bOCI:[^/@\s|]*/[^@\s|]*@", re.I)
-
-
-def sans_secrets(texte: str) -> str:
-    """Adresse ou chaîne de connexion sans mot de passe, jeton ni identifiant d'adresse web."""
-    texte = _URL_IDENTIFIANTS.sub(r"\1", texte or "")
-    texte = _URL_PARAMETRES.sub(r"\1", texte)
-    texte = _MOT_DE_PASSE.sub("", texte)
-    return _OCI.sub("OCI:", texte)
-
-
-def adresse_service(url: str) -> str:
-    """Adresse d'un service web réduite à « protocole://serveur/chemin » : ni identifiants, ni paramètres."""
-    return _URL_IDENTIFIANTS.sub(r"\1", (url or "").strip()).split("?")[0].split("#")[0].rstrip("/")
-
 
 # == requêtes SQL ===============================================================
 _NOM = r'(?:"[^"]+"|\[[^\]]+\]|`[^`]+`|[\w$#]+)'

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from lyrx2qlr import api, json_indente, requetes, sources
+from lyrx2qlr import adresses, api, json_indente, sources
 from lyrx2qlr.modele import Couche, Source
 from lyrx2qlr.rapport import Rapport
 
@@ -102,7 +102,7 @@ def test_points_xy(catalogue):
 def test_texte_delimite_au_point_virgule_annonce(catalogue):
     rapport = Rapport()
     s, _ = sources.lire_qgis(catalogue, rapport, "file:./p.csv?type=csv&delimiter=;&xField=x&yField=y", "delimitedtext", "c")
-    assert s.a_reconnecter and rapport.compter("avertissement") == 1
+    assert s.a_reconnecter and rapport.compter("perte") == 1
 
 
 def test_sqlite_en_memoire_et_base_mobile(catalogue):
@@ -141,7 +141,7 @@ def test_adresses_ogr_reconnues(catalogue, adresse, type_, jeu):
 def test_sources_non_reliables_annoncees(catalogue, adresse, fournisseur):
     r = Rapport()
     s, _ = sources.lire_qgis(catalogue, r, adresse, fournisseur, "c")
-    assert s.a_reconnecter and r.compter("avertissement") == 1 and "secret123" not in r.en_texte() + s.chemin_qgis
+    assert s.a_reconnecter and r.compter("perte") == 1 and "secret123" not in r.en_texte() + s.chemin_qgis
 
 
 def test_spatialite(catalogue):
@@ -149,9 +149,9 @@ def test_spatialite(catalogue):
     assert (s.type, s.dossier, s.jeu, filtre) == ("sqlite", "./db/a.sqlite", "communes", "code='16'")
 
 
-def test_secrets_des_adresses():
-    assert requetes.sans_secrets("dbname='b' key='id' user='u' password='p w' table=\"t\"") == "dbname='b' key='id' user='u' table=\"t\""
-    assert requetes.sans_secrets("OCI:moi/secret@base") == "OCI:base"
+def test_secret_d_une_adresse_gdal(catalogue):
+    assert adresses.nettoyer_source(catalogue, "OCI:moi/secret@base", "ogr") == ("OCI:base", [])
+    assert adresses.nettoyer_source(catalogue, "MSSQL:server=h;uid=u;pwd=x;database=b", "ogr")[0] == "MSSQL:server=h;uid=u;database=b"
 
 
 def test_dossier_relatif_stable(catalogue):

@@ -9,20 +9,18 @@ import xml.etree.ElementTree as ET  # nosec B405
 from typing import Any, Optional
 from urllib.parse import quote, unquote
 
-from . import raster
+from . import adresses, raster
 from .modele import Couche, Service
 from .proprietes import Convertisseur
 
 
 def adresse_propre(conv: Convertisseur, adresse: str, ou: str) -> str:
-    """Adresse sans identifiant, clé ni jeton."""
-    secrets = conv.cat.raster["parametres_secrets"]
-    propre = re.sub(r"^([a-z][a-z0-9+.-]*://)[^/?#]*@", r"\1", adresse.strip(), flags=re.I)
-    base, question, requete = propre.partition("?")
-    if question:
-        gardes = [p for p in requete.split("&") if unquote(p.split("=", 1)[0]).strip().lower() not in secrets]
-        propre = base + "?" + "&".join(gardes)
-    if propre != adresse.strip():
+    """Adresse sans identifiant, clé ni jeton (voir adresses.py) ; dit ce qui a été retiré."""
+    propre = adresses.nettoyer_adresse(conv.cat, adresse)
+    base, _, fragment = adresse.strip().partition("#")
+    if propre == base and fragment and "=" not in fragment:
+        conv.rapport.info(ou, "Partie de l'adresse du service placée après « # » : sans effet, non reprise.")
+    elif propre != adresse.strip():
         conv.rapport.perte(ou, "Identifiant, clé ou jeton placé dans l'adresse du service : jamais recopié, à saisir de nouveau.")
     return propre
 

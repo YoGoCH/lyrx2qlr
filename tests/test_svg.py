@@ -285,7 +285,7 @@ def test_couches_svg_ecrites_par_qgis(qgis_app, tmp_path):
         assert ok, erreur
         r = api.convertir(bytes(document.toByteArray()), "essai.qlr", svg=bibliotheque_svg.dans_les_dossiers([tmp_path]))
         assert r.reussi and b"CIMVectorMarker" in r.donnees, r.rapport.en_texte()
-        assert not _messages(r.rapport, "perte"), r.rapport.en_texte()
+        assert all("source temporaire" in m.lower() for m in _messages(r.rapport, "perte")), r.rapport.en_texte()
         assert all("source" in m.lower() for m in _messages(r.rapport, "avertissement")), r.rapport.en_texte()
 
 
