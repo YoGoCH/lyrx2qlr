@@ -115,7 +115,7 @@ def _decouper_jeu(forme: str, jeu: str) -> dict[str, str]:
     return dict(zip(noms[len(noms) - len(parties):], parties))
 
 
-_SECRET_RETIRE = "Identifiant, clé ou jeton placé dans l'adresse de la source : jamais recopié, source à reconnecter."
+_MESSAGE_ADRESSE = "Identifiant, clé ou jeton placé dans l'adresse de la source : jamais recopié, source à reconnecter."
 
 
 # == lecture ====================================================================
@@ -146,7 +146,7 @@ def _source_a_secret(cat: Catalogue, rapport: Rapport, dc: dict, source: Source,
         return False
     source.jeu = re.split(r"[?;]", adresses.nettoyer_adresse(cat, jeu))[0].replace("\\", "/").rpartition("/")[2] or None
     source.a_reconnecter = True
-    rapport.perte(ou + " > source", _SECRET_RETIRE)
+    rapport.perte(ou + " > source", _MESSAGE_ADRESSE)
     return True
 
 
@@ -358,7 +358,7 @@ def lire_qgis(cat: Catalogue, rapport: Rapport, datasource: str, fournisseur: st
                 break
             if datasource_nettoyee:
                 source.a_reconnecter, source.jeu = True, m.group("jeu").partition("?")[0]
-                rapport.perte(ou + " > source", _SECRET_RETIRE)
+                rapport.perte(ou + " > source", _MESSAGE_ADRESSE)
                 return source, filtre
             source.type = entree["pivot"]
             source.dossier = re.sub(r"^\./(?=\.\./)", "", m.group("dossier") or ".")  # « ./../x » et « ../x » : le même dossier

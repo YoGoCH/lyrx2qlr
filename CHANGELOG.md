@@ -1,5 +1,37 @@
 # Journal des versions
 
+## v1.15.0 — 27 décembre 2026
+
+**Nouvelles couches, fidélité, vitesse.** Itérations 2 et 3, réunies ([méthode](docs/methode_equipe.md)).
+
+Nouvelles couches, dans les deux sens :
+
+- **Rasters** : couleurs RVB, valeurs uniques, classes, dégradés ; transparence, valeur sans donnée, échelles.
+- **Services** : WMS, WMTS et tuiles XYZ. **Cartes de chaleur.** **Groupes de couches** (ordre, visibilité).
+
+De QGIS vers ArcGIS Pro :
+
+- **Règles qui se superposent** : tous les symboles sont empilés dans l'ordre de QGIS, au lieu du premier seulement.
+- **Échelles propres à une règle** : gardées. **« ELSE »** : suit les règles décochées, hors échelle et les groupes.
+- **Valeurs NULL** : ArcGIS tenait `NULL < 5` pour vrai et donnait un mauvais symbole ; elles sont classées comme dans QGIS.
+- Traits à hachures, marqueurs remplis, ellipses, grilles décalées, couleurs par expression (`if`…).
+
+D'ArcGIS Pro vers QGIS :
+
+- Taille selon un champ, symboles proportionnels, couleurs et rotations reliées à une expression.
+- Sources : requêtes SQL, services d'entités, SQLite, points XY.
+
+Dans les deux sens :
+
+- **Marqueurs décalés le long d'une ligne** : ils passaient du mauvais côté.
+- **Secrets** : un seul nettoyage pour toutes les adresses ; un filtre n'est jamais modifié. Les colis de
+  contribution retirent aussi les clés d'adresses web, les identifiants des services et les serveurs internes.
+- **Vitesse** : conversion du corpus environ un quart plus rapide qu'en v1.14.0. Messages d'échec : la cause et quoi faire.
+
+Règle de comptage plus stricte : **toute source illisible est une perte**, alors que certaines (base inconnue,
+couche en mémoire, GeoJSON) n'étaient qu'un avertissement. Le nombre de fichiers « sans perte » progresse donc
+moins que la conversion. Restent hors de portée : voir [limites.md](docs/limites.md).
+
 ## v1.14.0 — 26 décembre 2026
 
 **Les symboles.** Première de trois itérations d'amélioration, chaque étape vérifiée par dessin croisé dans

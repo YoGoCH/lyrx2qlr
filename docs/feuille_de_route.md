@@ -28,10 +28,11 @@ dézoomant au canton, chaque validation se fait **à plusieurs échelles, du 1:5
 **Amélioration en trois itérations** (décidée le 26 décembre 2026) : évaluer, imaginer, corriger, tester,
 critiquer, puis validation avant chaque mise en ligne. Un cinquième du corpus reste en réserve pour juger
 les progrès ([corpus.md](corpus.md)). Itération 1, **les symboles** (v1.14.0) : symboles SVG de QGIS,
-marqueurs ArcGIS à plusieurs dessins, angles et décalages. Itération 2 : rasters, WMS, cartes de chaleur,
-sources SQL. Itération 3 : fidélité (unités de carte, règles superposées), vitesse, messages d'échec.
-Suite possible : le décalage, et les expressions
-QGIS avec `@map_scale` ou `if(…)` (à ajouter à syntaxe.py).
+marqueurs ArcGIS à plusieurs dessins, angles et décalages. Itérations 2 et 3 réunies (v1.15.0),
+avec une équipe allégée ([methode_equipe.md](methode_equipe.md)) : rasters, WMS, cartes de chaleur, groupes,
+sources SQL, règles superposées et leurs échelles, valeurs NULL, vitesse, messages d'échec. Suite possible :
+`@map_scale`, déplacement de points, ordre de dessin des entités qui se recouvrent, système de coordonnées
+écrit dans les .qlr (QGIS le lit comme invalide).
 
 Ordre conseillé : **3 et 4** tout de suite (aucune dépendance), **2** juste après, **1** en
 parallèle (ArcGIS Pro est installé depuis le 15 novembre 2026). On ne fait connaître l'outil **côté ArcGIS** qu'après l'étape 1.

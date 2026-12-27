@@ -28,7 +28,23 @@ coût) ; critique et testeur séparés, passés deux fois ; un script de contrô
 ## Version allégée
 
 - Trois ou quatre agents au lieu de six : des correcteurs qui conçoivent et codent leur lot, puis **un seul vérificateur**.
-- Des agents courts (50 appels, 120 000 tokens environ), remplacés par un agent neuf avec une note de passage.
+- Des lots courts (30 appels au plus), repris au besoin par un agent neuf avec une note de passage.
 - Une seule commande de contrôle, `bash outils/controles.sh`, qui lance tout en parallèle et répond en quelques lignes.
-- Un passage de vérification au lieu de deux ; seuls les défauts bloquants et importants sont repris.
+- Un passage de vérification au lieu de deux, puis un finisseur.
 - Aucun contrôle retiré : tests, corpus, réserve, boucle d'entraînement, dessins ArcGIS Pro et QGIS, contrôle du dépôt.
+
+## Résultat sur les itérations 2 et 3 (v1.15.0)
+
+| | Itération 1 | Itérations 2 et 3 |
+|---|---|---|
+| Agents | 6 | 6 (4 correcteurs, 1 vérificateur, 1 finisseur) |
+| Appels | 462 | 278 |
+| Contexte relu | 95,7 M | 55,6 M |
+| Coût estimé | 18,2 M | 11,7 M (-36 %) |
+
+Soit environ 68 % de moins par itération. L'objectif (moins de la moitié au total) n'est pas atteint : la limite
+de 120 000 tokens n'a été respectée par aucun agent (227 000 à 356 000), car un agent ne voit pas la taille de son
+contexte. D'où la limite en nombre d'appels, fixée après coup et pas encore essayée.
+
+Le vérificateur a trouvé deux défauts bloquants que tous les tests laissaient passer. Deux agents ont lu par erreur
+des compteurs de la réserve : la prochaine fois, leur donner la liste des fichiers permis.

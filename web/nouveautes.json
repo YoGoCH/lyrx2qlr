@@ -2,6 +2,17 @@
   "_doc": "Nouveautés affichées sur la page. Textes écrits à la main (la plus récente en tête) ; « ajouts » est calculé par outils/nouveautes.py.",
   "versions": [
     {
+      "version": "1.15.0",
+      "date": "2026-12-27",
+      "fr": "Les rasters, les services WMS, les cartes de chaleur et les groupes de couches passent dans les deux sens. Les règles QGIS qui se superposent, avec leurs propres échelles, sont dessinées pareil dans ArcGIS Pro.",
+      "en": "Rasters, WMS services, heatmaps and layer groups now convert both ways. Overlapping QGIS rules, with their own scales, are drawn the same in ArcGIS Pro.",
+      "ajouts": {
+        "modele": 105,
+        "catalogues": 199,
+        "regles": 87
+      }
+    },
+    {
       "version": "1.14.0",
       "date": "2026-12-26",
       "fr": "Les symboles et remplissages SVG de QGIS deviennent de vrais marqueurs ArcGIS Pro (déposez aussi les fichiers .svg), et les marqueurs ArcGIS composés de plusieurs dessins arrivent entiers dans QGIS.",

@@ -47,7 +47,8 @@ def premiere_table(requete: str) -> str:
 
 def enveloppe(requete: str, filtre: str) -> str:
     """Requête et filtre réunis (fichier QGIS : « |subset= » ne prend qu'un des deux)."""
-    return f"SELECT * FROM ({requete.strip().rstrip(';')}) AS requete WHERE {filtre}"
+    # Texte écrit dans le fichier converti, avec la requête et le filtre du fichier lu : rien n'est exécuté ici.
+    return f"SELECT * FROM ({requete.strip().rstrip(';')}) AS requete WHERE {filtre}"  # nosec B608
 
 
 def decouper_table_requete(adresse: str) -> Optional[tuple[str, Optional[str], str]]:
