@@ -57,6 +57,7 @@
     "Identifiant, clé ou jeton placé dans l'adresse de la source : jamais recopié, source à reconnecter.": "Login, key or token placed in the source address: never copied, reconnect the source.",
     "Filtre ou requête SQL qui contient un mot de passe ou un jeton de connexion : jamais recopié, source à reconnecter.": "SQL filter or query containing a connection password or token: never copied, reconnect the source.",
     "Expression Arcade qui compare un champ sans écarter les valeurs NULL : ArcGIS Pro les compare comme 0, QGIS ne les retient jamais. À vérifier si le champ a des valeurs NULL.": "Arcade expression comparing a field without excluding NULL values: ArcGIS Pro compares them as 0, QGIS never keeps them. Check if the field has NULL values.",
+    "Règle « ELSE » décochée : les autres valeurs ne sont pas dessinées, son symbole n'est pas gardé.": "“ELSE” rule unchecked: other values are not drawn, its symbol is not kept.",
     "Service protégé : l'utilisateur et le mot de passe ne sont jamais recopiés, à saisir de nouveau.": "Protected service: the user and password are never copied, enter them again.",
     "Paramètres ajoutés aux demandes du service : non repris (ils peuvent contenir une clé d'accès).": "Parameters added to the service requests: not carried over (they may contain an access key).",
     "{0} sous-couche(s) masquée(s) du service non reprise(s) : QGIS ne demande que les couches visibles.": "{0} hidden sublayer(s) of the service not carried over: QGIS only requests the visible layers.",

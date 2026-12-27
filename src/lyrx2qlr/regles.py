@@ -6,7 +6,8 @@ cherche les combinaisons de filtres qui peuvent être vraies ensemble (deux filt
 empile ceux des règles dessinées. Avec des échelles propres aux règles, une classe a un symbole par plage.
 
 Comportement de QGIS (vérifié dans QGIS 3.44) : une règle « ELSE » ne dessine que si aucune règle sœur n'a
-retenu l'entité ; une sœur décochée, ou hors de ses échelles avec un symbole, compte comme l'ayant retenue.
+retenu l'entité ; une sœur décochée, ou hors de ses échelles avec un symbole, compte comme l'ayant retenue, et un
+groupe sans symbole aussi dès qu'un de ses enfants l'a retenue.
 """
 from __future__ import annotations
 
@@ -36,8 +37,13 @@ class Regle:
     parent: Optional["Regle"] = None
     enfants: list["Regle"] = field(default_factory=list)
 
+    _cle: Optional[str] = field(default=None, repr=False)
+
     def cle(self) -> Optional[str]:
-        return syntaxe.ecrire_qgis(self.filtre) if self.filtre is not None else None
+        """Texte du filtre, qui ne change plus après la lecture : gardé, il est demandé très souvent."""
+        if self._cle is None and self.filtre is not None:
+            self._cle = syntaxe.ecrire_qgis(self.filtre)
+        return self._cle
 
     def lignee(self) -> list["Regle"]:
         return (self.parent.lignee() if self.parent else []) + [self]
@@ -192,16 +198,17 @@ def dessinees(regles: list[Regle], vrais: frozenset, echelle: float) -> list[Reg
         if not r.active:
             return "inactive"
         if not r.bas <= echelle <= r.haut:
-            return "inactive" if r.symbole is not None else "ecartee"
+            return "inactive" if r.symbole is not None or plusieurs(r.enfants, []) != "ecartee" else "ecartee"
         if r.symbole is not None:
             pile.append(r)
-        return "dessinee" if plusieurs(r.enfants, pile) or r.symbole is not None else "ecartee"
+        etat = plusieurs(r.enfants, pile)
+        return "dessinee" if r.symbole is not None else etat
 
-    def plusieurs(liste: list[Regle], pile: list) -> bool:
+    def plusieurs(liste: list[Regle], pile: list) -> str:
         etats = [une(r, pile) for r in liste if not r.sinon]
         if all(e == "ecartee" for e in etats):
             etats += [une(r, pile) for r in liste if r.sinon]
-        return "dessinee" in etats
+        return "dessinee" if "dessinee" in etats else "inactive" if "inactive" in etats else "ecartee"
     pile: list[Regle] = []
     plusieurs(regles, pile)
     return pile
@@ -245,11 +252,12 @@ def combiner(regles: list[Regle]) -> tuple[list[Combinaison], Combinaison, bool]
               for c in filtres}
     hauteur = {c: min(len(r.lignee()) for r in toutes if r.cle() == c) for c in filtres}
     ordre_essai = sorted(filtres, key=lambda c: hauteur[c])
-    bornes = sorted({b for r in toutes for b in (r.bas, r.haut) if 0 < b < float("inf")})
-    limites = [0.0] + bornes + [float("inf")]
+    # Seules les échelles des règles dont le filtre est rempli comptent : sans cela, le calcul est en n³.
+    avec_echelles = [(r, r.cle()) for r in toutes if r.bas > 0 or r.haut < float("inf")]
 
     def plages(vrais: frozenset) -> list[tuple]:
         sortie: list[tuple] = []
+        limites = sorted({0.0, float("inf")} | {b for r, c in avec_echelles if c is None or c in vrais for b in (r.bas, r.haut) if b > 0})
         for bas, haut in zip(limites, limites[1:]):
             milieu = (bas + haut) / 2 if haut < float("inf") else bas * 2 + 1
             p = dessinees(regles, vrais, milieu)

@@ -361,7 +361,9 @@ class LecteurQlr:
                     symboles_lus.append(s)
             symboles_lus.sort(key=lambda s: s.echelle_max or 0)
             symbole = symboles_lus[0] if symboles_lus else None
-            if k.defaut:
+            if k.defaut and k.regles[0].get("checkstate", "1") == "0":
+                self.rapport.info(ou, "Règle « ELSE » décochée : les autres valeurs ne sont pas dessinées, son symbole n'est pas gardé.")
+            elif k.defaut:
                 rendu.symbole_defaut, rendu.etiquette_defaut = symbole, k.etiquette
             else:
                 rendu.classes.append(Classe(symbole=symbole, etiquette=k.etiquette, valeurs=k.valeurs, min=k.min, max=k.max,
