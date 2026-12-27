@@ -259,6 +259,10 @@ ou spécification d'histogramme (remplacés par un étirement régulier), valeur
   CASE WHEN, substr, lower…) sont lues en arbre par `syntaxe.py` et traduites en Arcade dans les
   deux sens (`When`, `Includes`, `== null`, `Find`, `Mid`). Les autres sont recopiées et marquées
   « à vérifier ».
+- **Secrets dans les sources** : identifiants, jetons et mots de passe sont retirés des adresses et des connexions ; un
+  fichier désigné par une telle adresse est à reconnecter (perte). Filtres et requêtes ne sont jamais modifiés : un champ
+  peut s'appeler « token » et sa valeur est gardée. Une requête qui contient une connexion avec son mot de passe
+  (`dblink('… password=…')`) n'est pas reprise (perte). Toute source que le logiciel cible ne peut pas relier est une perte.
 - **Valeurs NULL dans les conditions** : pour QGIS, « NULL < 5 » et « NULL <> 1 » ne sont pas vrais ; pour Arcade, si
   (NULL y vaut 0). Vers ArcGIS Pro, ces comparaisons sont écrites `($feature.a != null && $feature.a < 5)`, et la
   lecture retire cette garde. Une expression Arcade écrite à la main sans elle est traduite telle quelle : le rapport
@@ -269,7 +273,8 @@ ou spécification d'histogramme (remplacés par un étirement régulier), valeur
   possible (« A + B »), symboles empilés comme dans QGIS ; les filtres qui s'excluent (« type = 1 » et
   « type = 2 ») n'en créent pas. Au-delà de 400 combinaisons essayées, ou de 60 classes (3 par règle s'il y a
   plus de 20 règles), une entité ne reçoit que le symbole de la première règle : le rapport le signale.
-  Une règle décochée ou hors de ses échelles n'est pas dessinée, mais « ELSE » ne la remplace pas (comme QGIS).
+  Une règle décochée ou hors de ses échelles n'est pas dessinée, mais « ELSE » ne la remplace pas (comme QGIS) ;
+  un groupe sans symbole retient aussi l'entité dès qu'un de ses enfants l'a retenue.
   Des règles superposées d'opacités différentes prennent celle de la dernière (signalé).
 - **Échelles propres à une règle ou à une classe** : écrites sur les symboles des classes d'ArcGIS Pro (échelles
   du symbole et « autres symboles »), et relues en ensemble de règles dans QGIS. ArcGIS Pro 3.7 ignore les

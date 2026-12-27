@@ -250,8 +250,9 @@ def combiner(regles: list[Regle]) -> tuple[list[Combinaison], Combinaison, bool]
     # Un filtre n'est évalué que si ceux des règles parentes sont vrais.
     exiges = {c: {frozenset(a.cle() for a in r.lignee()[:-1] if a.filtre is not None) for r in toutes if r.cle() == c}
               for c in filtres}
-    hauteur = {c: min(len(r.lignee()) for r in toutes if r.cle() == c) for c in filtres}
+    hauteur = {c: max(len(r.lignee()) for r in toutes if r.cle() == c) for c in filtres}
     ordre_essai = sorted(filtres, key=lambda c: hauteur[c])
+    rang = {c: i for i, c in enumerate(ordre_essai)}
     # Seules les échelles des règles dont le filtre est rempli comptent : sans cela, le calcul est en n³.
     avec_echelles = [(r, r.cle()) for r in toutes if r.bas > 0 or r.haut < float("inf")]
 
@@ -294,12 +295,13 @@ def combiner(regles: list[Regle]) -> tuple[list[Combinaison], Combinaison, bool]
             if essais > essais_max:
                 possibles = None
                 return
-            manque = any(c not in vrais and any(e <= vrais for e in exiges[c]) and _implique(etat, cas[c]) for c in filtres)
+            # Le même filtre peut être ailleurs au-dessus de son parent : vérifié ici, quand tous sont choisis.
+            manque = any(not any(e <= vrais for e in exiges[c]) for c in vrais) or any(c not in vrais and any(e <= vrais for e in exiges[c]) and _implique(etat, cas[c]) for c in filtres)
             if vrais and not manque:
                 possibles.append(vrais)
             return
         c = ordre_essai[i]
-        if any(e <= vrais for e in exiges[c]):
+        if any(all(x in vrais or rang[x] > i for x in e) for e in exiges[c]):
             try:
                 suite = _joindre(etat, cas[c])
             except _TropDeCas:

@@ -259,3 +259,11 @@ def test_filtre_arcgis_avec_un_vrai_secret(catalogue):
     r = Rapport()
     lue = api.lire(json.dumps({"type": "CIMLayerDocument", "layers": ["c"], "layerDefinitions": [couche]}).encode(), "c.lyrx", catalogue, r).couches[0]
     assert lue.source.a_reconnecter and lue.filtre is None and S not in repr(lue) + r.en_texte()
+
+
+def test_filtre_repete_a_deux_niveaux():
+    """« t <> 'x' » sous « a < b » et sous une autre règle : la combinaison avec « a < b » n'est pas oubliée."""
+    un = _regle("\"t\" = 1", enfants=[_regle('"a" < "b"', symbole=0, enfants=[_regle("\"t\" <> 'x'", symbole=1)])])
+    deux = _regle("\"t\" = 'x'", enfants=[_regle("\"t\" <> 'x'", symbole=2)])
+    combinaisons, _, exact = regles.combiner([un, deux])
+    assert exact and any([r.symbole for r in p] == [0, 1] for k in combinaisons for _, _, p in k.plages)
