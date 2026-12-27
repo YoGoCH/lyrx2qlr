@@ -463,6 +463,77 @@ def ecrire_qgis(n) -> str:
     raise ErreurSyntaxe(f"nœud « {s} »")
 
 
+# -- valeurs NULL --------------------------------------------------------------------
+# QGIS : une comparaison avec NULL n'est ni vraie ni fausse. Arcade (mesuré dans ArcGIS Pro 3.7) : NULL vaut 0
+# devant un nombre et n'est égal qu'à NULL ; « NULL < 5 » et « NULL <> 1 » y sont vrais. Quand les réponses
+# diffèrent, la comparaison est écrite « ($feature.a != null && $feature.a < 5) », ou, sous une négation,
+# « ($feature.a == null || $feature.a > 5) » ; la lecture retire ces gardes.
+_COMPARAISONS = {"=", "<>", "!=", "<", "<=", ">", ">="}
+_IGNORENT_NULL = {"coalesce", "concat", "if", "max", "min"}
+_FONCTIONS_TEXTE = {"lower", "upper", "trim", "left", "right", "substr", "replace"}
+_RETOURNE = {"<": ">", ">": "<", "<=": ">=", ">=": "<="}
+
+
+def _champs_nuls(n) -> list[str]:
+    """Champs dont le NULL rend toute l'expression NULL dans QGIS."""
+    s = n[0]
+    if s == "champ":
+        return [n[1]]
+    if s in ("par", "moins"):
+        return _champs_nuls(n[1])
+    morceaux = (n[1] if s == "concat" else n[2:] if s == "bin" and n[1] in "+-*/%"
+                else n[2] if s == "appel" and n[1] not in _IGNORENT_NULL else [])
+    return list(dict.fromkeys(c for x in morceaux for c in _champs_nuls(x)))
+
+
+def _reponse_nulle(n) -> Optional[bool]:
+    """Réponse d'Arcade à une comparaison dont le champ est NULL ; None si elle n'est pas sûre."""
+    s = n[0]
+    sujet = n[1]
+    if s == "bin":
+        op, sujet, valeur = {"!=": "<>"}.get(n[1], n[1]), n[2], n[3]
+        if valeur[0] not in ("txt", "num", "bool", "moins"):
+            op, sujet, valeur = _RETOURNE.get(op, op), valeur, sujet
+        valeurs = [valeur]
+    else:
+        op, valeurs = "=", n[2] if s == "dans" else [("txt", n[2])]
+    nombres = [_valeur_nombre(v) if v[0] != "txt" else None for v in valeurs]
+    if any(v[0] not in ("txt", "bool") and x is None for v, x in zip(valeurs, nombres)):
+        return None
+    if sujet[0] == "appel" and sujet[1] in _FONCTIONS_TEXTE and sujet[2] and sujet[2][0][0] == "champ":  # Upper(NULL) : ""
+        if op not in ("=", "<>") or ("txt", "") in valeurs:
+            return None
+    elif sujet[0] != "champ":
+        return None
+    if op in ("=", "<>"):
+        return (op == "<>") != (s != "bin" and n[3])
+    if nombres[0] is None:
+        return None
+    v = float(nombres[0])
+    return {"<": 0 < v, "<=": 0 <= v, ">": 0 > v, ">=": 0 >= v}[op]
+
+
+def _atome(n) -> bool:
+    return n[0] in ("dans", "comme") or (n[0] == "bin" and n[1] in _COMPARAISONS)
+
+
+def _gardes(n, vrai: bool) -> list[str]:
+    """Champs à garder du NULL pour que la comparaison soit fausse (vrai) ou, sous une négation, vraie."""
+    if not _atome(n):
+        return []
+    champs = _champs_nuls(n[2]) + _champs_nuls(n[3]) if n[0] == "bin" else _champs_nuls(n[1])
+    return list(dict.fromkeys(champs)) if champs and _reponse_nulle(n) is not (not vrai) else []
+
+
+def _vide(n) -> Optional[tuple]:
+    """« "x" IS NULL OR "x" = '' » → (x, True) ; « "x" IS NOT NULL AND "x" <> '' » → (x, False) : IsEmpty()."""
+    if n[0] == "bin" and n[1] in ("OR", "AND") and n[2][0] == "estnul" and n[2][1][0] == "champ":
+        ou = n[1] == "OR"
+        if n[2][2] != ou and n[3] == ("bin", "=" if ou else "<>", n[2][1], ("txt", "")):
+            return n[2][1], ou
+    return None
+
+
 class Arcade:
     """Écriture Arcade d'un arbre QGIS, et lecture d'Arcade vers un arbre QGIS."""
 
@@ -471,7 +542,18 @@ class Arcade:
         self.vers_qgis = {v: k for k, v in self.vers_arcade.items()}
 
     # -- QGIS → Arcade
-    def ecrire(self, n) -> str:
+    def ecrire(self, n, vrai: bool = True) -> str:
+        """vrai : l'entité est retenue si le résultat est vrai ; faux sous une négation (voir _gardes)."""
+        if _atome(n):
+            if n[0] == "bin" and ("nul",) in n[2:]:  # jamais vrai ni faux dans QGIS
+                return "false" if vrai else "true"
+            champs = _gardes(n, vrai)
+            if champs:
+                op, lien = ("!=", " && ") if vrai else ("==", " || ")
+                return "(" + lien.join([f"{_champ_arcade(c)} {op} null" for c in champs] + [self._noeud(n, vrai)]) + ")"
+        return self._noeud(n, vrai)
+
+    def _noeud(self, n, vrai: bool) -> str:
         s = n[0]
         if s == "txt":
             return _txt_arcade(n[1])
@@ -484,17 +566,22 @@ class Arcade:
         if s == "champ":
             return _champ_arcade(n[1])
         if s == "par":
-            return "(" + self.ecrire(n[1]) + ")"
+            vide = _vide(n[1])
+            if vide:
+                return ("" if vide[1] else "!") + f"IsEmpty({self.ecrire(vide[0])})"
+            return "(" + self.ecrire(n[1], vrai) + ")"
         if s == "non":
-            x = n[1]
-            corps = self.ecrire(x)
-            return "!" + (corps if x[0] in ("par", "appel", "champ", "bool") else "(" + corps + ")")
+            x = n[1][1] if n[1][0] == "par" and _atome(n[1][1]) else n[1]
+            corps = self.ecrire(x, not vrai)
+            return "!" + (corps if x[0] in ("par", "non", "appel", "champ", "bool") or _gardes(x, not vrai) else "(" + corps + ")")
         if s == "moins":
             return "-" + self.ecrire(n[1])
         if s == "bin":
             op = {"AND": "&&", "OR": "||", "=": "==", "<>": "!="}.get(n[1].upper(), n[1])
             if op in ("==", "!="):
                 return self._egalite(op, n[2], n[3])
+            if op in ("&&", "||"):
+                return f"{self.ecrire(n[2], vrai)} {op} {self.ecrire(n[3], vrai)}"
             return f"{self.ecrire(n[2])} {op} {self.ecrire(n[3])}"
         if s == "concat":
             return "Concatenate([" + ", ".join(self.ecrire(x) for x in n[1]) + "])"
@@ -502,6 +589,8 @@ class Arcade:
             valeurs = [y for x in n[2] for y in (x, _jumeau(x) if n[1][0] == "champ" else None) if y is not None]
             corps = f"Includes([{', '.join(self.ecrire(x) for x in valeurs)}], {self.ecrire(n[1])})"
             return ("!" if n[3] else "") + corps
+        if s == "estnul" and n[1][0] == "champ":  # IsEmpty("") est vrai, alors qu'un texte vide n'est pas NULL
+            return f"{self.ecrire(n[1])} {'!=' if n[2] else '=='} null"
         if s == "estnul":
             return ("!" if n[2] else "") + f"IsEmpty({self.ecrire(n[1])})"
         if s == "comme":
@@ -555,21 +644,48 @@ class Arcade:
     def lire(self, texte: str):
         return self._qgis(_lire(_Arcade, texte, "arcade"))
 
-    def _qgis(self, n):
+    def _garde_lue(self, n, vrai: bool):
+        """Comparaison sans sa garde contre NULL, si c'est celle que `ecrire` aurait mise ; sinon None."""
+        if n[0] != "par":
+            return None
+        op, lien = ("<>", "AND") if vrai else ("=", "OR")
+        termes, x = [], n[1]
+        while x[0] == "bin" and x[1] == lien:
+            termes.append(x[3])
+            x = x[2]
+        if not termes:
+            return None
+        atome, gardes = termes[0], [x] + termes[:0:-1]
+        if any(g[0] != "bin" or g[1] != op or g[2][0] != "champ" or g[3] != ("nul",) for g in gardes) or (
+                atome[0] == "par" and _egalite_double(atome[1]) is None):
+            return None
+        q = self._qgis(atome, vrai)
+        return q if _gardes(q, vrai) == [g[2][1] for g in gardes] else None
+
+    def _qgis(self, n, vrai: bool = True):
         s = n[0]
         if s in ("txt", "num", "bool", "nul", "champ"):
             return n
         if s == "par":
+            sans_garde = self._garde_lue(n, vrai)
+            if sans_garde is not None:
+                return sans_garde
             egalite = _egalite_double(n[1])
-            return self._qgis(egalite) if egalite is not None else ("par", self._qgis(n[1]))
+            return self._qgis(egalite) if egalite is not None else ("par", self._qgis(n[1], vrai))
         if s == "moins":
             return ("moins", self._qgis(n[1]))
         if s == "liste":
             raise ErreurSyntaxe("liste")
         if s == "non":
             x = n[1]
+            sans_garde = self._garde_lue(x, not vrai)
+            if sans_garde is not None:
+                return ("non", sans_garde)
             interieur = x[1] if x[0] == "par" and _egalite_double(x) is None else x
-            q = self._qgis(interieur)
+            q = self._qgis(interieur, not vrai)
+            vide = _vide(q[1]) if q[0] == "par" and x[0] == "arcade" else None
+            if vide:
+                return ("par", ("bin", "AND", ("estnul", vide[0], True), ("bin", "<>", vide[0], ("txt", ""))))
             if q[0] == "dans" and x[0] != "par":
                 return ("dans", q[1], q[2], not q[3])
             if q[0] == "estnul" and x[0] != "par":
@@ -578,12 +694,16 @@ class Arcade:
                 return ("comme", q[1], q[2], not q[3])
             if x[0] == "par" and q[0] == "bin" and q[1] in ("=", "<>", "!=", "<", "<=", ">", ">="):
                 return ("non", q)  # en QGIS, NOT porte déjà sur toute la comparaison : pas de parenthèses
-            return ("non", self._qgis(x))
+            return ("non", self._qgis(x, not vrai))
         if s == "bin":
             a, b = n[2], n[3]
             comme = self._comme_retour(n[1], a, b)
             if comme is not None:
                 return comme
+            if n[1] in ("=", "<>") and ("nul",) in (a, b):
+                return ("estnul", self._qgis(b if a == ("nul",) else a), n[1] == "<>")
+            if n[1] in ("AND", "OR"):
+                return ("bin", n[1], self._qgis(a, vrai), self._qgis(b, vrai))
             return ("bin", n[1], self._qgis(a), self._qgis(b))
         if s == "arcade":
             return self._fonction(n[1], n[2])
@@ -621,6 +741,8 @@ class Arcade:
         if nom == "IIf" and len(args) == 3:
             return ("appel", "if", [self._qgis(x) for x in args])
         if nom == "IsEmpty" and len(args) == 1:
+            if args[0][0] == "champ":  # vrai aussi pour un texte vide
+                return ("par", ("bin", "OR", ("estnul", args[0], False), ("bin", "=", args[0], ("txt", ""))))
             return ("estnul", self._qgis(args[0]), False)
         if nom == "Concatenate" and len(args) == 1 and args[0][0] == "liste" and len(args[0][1]) >= 2:
             return ("concat", [self._qgis(x) for x in args[0][1]])

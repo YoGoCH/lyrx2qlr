@@ -15,7 +15,8 @@ from .rapport import Rapport
 
 # Une condition (comparaison, ET, OU, IN, IS NULL, LIKE, CASE) : les règles de texte n'y suffisent pas.
 # Formes Arcade écrites par l'analyse en arbre (syntaxe.py) : relues par elle.
-_ARCADE_ARBRE = re.compile(r"\b(?:Concatenate\s*\(\s*\[|DefaultValue\s*\(|Includes\s*\(|IsEmpty\s*\(|Find\s*\(|Mid\s*\()|==|&&")
+_ARCADE_ARBRE = re.compile(r"\b(?:Concatenate\s*\(\s*\[|DefaultValue\s*\(|Includes\s*\(|IsEmpty\s*\(|Find\s*\(|Mid\s*\()|==|&&|!=|!(?=\s*[\w($])|[<>]")
+_CHAINES_ARCADE = re.compile(r"""\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'""")
 _CONDITION = re.compile(r"(?i)\b(?:AND|OR|NOT|IN|IS|LIKE|CASE)\b|[=<>!]")
 
 
@@ -96,13 +97,18 @@ class Traducteur:
             if m:
                 champ = next(g for g in m.groups() if g)
                 return '"' + champ.replace('"', '""') + '"'
-        if moteur == "Arcade" and (_ARCADE_ARBRE.search(texte) or any(re.search(m, texte) for m in regles.get("a_verifier", []))):
+        if moteur == "Arcade" and (_ARCADE_ARBRE.search(_CHAINES_ARCADE.sub("", texte)) or any(re.search(m, texte) for m in regles.get("a_verifier", []))):
             try:
-                resultat = syntaxe.ecrire_qgis(self.arcade.lire(texte))
+                arbre = self.arcade.lire(texte)
+                resultat = syntaxe.ecrire_qgis(arbre)
+                nulls = self.arcade.ecrire(arbre).count("null") > texte.count("null")
             except syntaxe.ErreurSyntaxe:
                 pass
             else:
                 self.rapport.info(ou, f"Expression Arcade traduite : {texte!r} → {resultat!r}.")
+                if nulls:  # une comparaison qu'il faudrait garder du NULL pour qu'elle réponde comme QGIS
+                    self.rapport.avertir(ou, "Expression Arcade qui compare un champ sans écarter les valeurs NULL : ArcGIS Pro les compare "
+                                             "comme 0, QGIS ne les retient jamais. À vérifier si le champ a des valeurs NULL.")
                 return resultat
         barre = bool(regles.get("barre_oblique"))
         protege, litteraux = _proteger(texte, regles.get("chaines", "\""), barre)

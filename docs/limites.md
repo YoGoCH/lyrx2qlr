@@ -257,8 +257,12 @@ ou spécification d'histogramme (remplacés par un étirement régulier), valeur
 - **Expressions** : les plus simples (champs, concaténations, majuscules…) sont traduites
   par les règles de `expressions.json`. Les conditions (=, AND, OR, NOT, IN, IS NULL, LIKE simple,
   CASE WHEN, substr, lower…) sont lues en arbre par `syntaxe.py` et traduites en Arcade dans les
-  deux sens (`When`, `Includes`, `IsEmpty`, `Find`, `Mid`). Les autres sont recopiées et marquées
+  deux sens (`When`, `Includes`, `== null`, `Find`, `Mid`). Les autres sont recopiées et marquées
   « à vérifier ».
+- **Valeurs NULL dans les conditions** : pour QGIS, « NULL < 5 » et « NULL <> 1 » ne sont pas vrais ; pour Arcade, si
+  (NULL y vaut 0). Vers ArcGIS Pro, ces comparaisons sont écrites `($feature.a != null && $feature.a < 5)`, et la
+  lecture retire cette garde. Une expression Arcade écrite à la main sans elle est traduite telle quelle : le rapport
+  le signale. `IsEmpty($feature.a)`, vrai aussi pour un texte vide, devient `("a" IS NULL OR "a" = '')`.
 - **Ensemble de règles QGIS** (depuis la v1.12.0) : il devient des valeurs uniques sur une
   expression Arcade `When(condition 1, "classe 1", condition 2, "classe 2", …)`. Les règles
   imbriquées sont jointes par AND. Les règles qui se superposent donnent une classe par combinaison
